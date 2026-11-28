@@ -20,7 +20,7 @@ import javax.inject.Singleton
 import kotlin.math.abs
 
 /**
- * Offline spatial reader over `india_omc_stations.tsv.gz` containing 86,485 geocoded
+ * Offline spatial reader over `india_omc_stations.tsv.bin` (gzipped TSV) containing 86,485 geocoded
  * IOCL, BPCL, HPCL, and Jio-bp outlets across all 36 Indian States and UTs.
  * Streams and filters locally in ~150-250ms with zero network or API cost.
  */
@@ -38,7 +38,7 @@ class LocalIndiaStationIndex @Inject constructor(
         val matches = mutableListOf<Station>()
 
         runCatching {
-            context.assets.open("india_omc_stations.tsv.gz").use { raw ->
+            context.assets.open("india_omc_stations.tsv.bin").use { raw ->
                 GZIPInputStream(raw).use { gz ->
                     BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).use { reader ->
                         while (true) {
