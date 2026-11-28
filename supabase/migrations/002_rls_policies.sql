@@ -11,47 +11,49 @@ ALTER TABLE public.maintenance_expenses ENABLE ROW LEVEL SECURITY;
 
 -- 1. Users: strictly owner-only
 CREATE POLICY users_select_own ON public.users
-    FOR SELECT USING (auth.uid() = id);
+    FOR SELECT TO authenticated USING ((SELECT auth.uid()) = id);
 CREATE POLICY users_insert_own ON public.users
-    FOR INSERT WITH CHECK (auth.uid() = id);
+    FOR INSERT TO authenticated WITH CHECK ((SELECT auth.uid()) = id);
 CREATE POLICY users_update_own ON public.users
-    FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+    FOR UPDATE TO authenticated USING ((SELECT auth.uid()) = id) WITH CHECK ((SELECT auth.uid()) = id);
 
 -- 2. Vehicles: strictly owner-only
 CREATE POLICY vehicles_owner_all ON public.vehicles
-    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+    FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
 
 -- 3. Stations: public read, authenticated insert only (no direct client UPDATE)
 CREATE POLICY stations_public_select ON public.stations
     FOR SELECT USING (TRUE);
 CREATE POLICY stations_auth_insert ON public.stations
-    FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+    FOR INSERT TO authenticated WITH CHECK ((SELECT auth.uid()) IS NOT NULL);
 
 -- 4. Station Prices: public read, authenticated insert/update own reports
 CREATE POLICY station_prices_public_select ON public.station_prices
     FOR SELECT USING (TRUE);
 CREATE POLICY station_prices_auth_insert ON public.station_prices
-    FOR INSERT WITH CHECK (auth.uid() = reported_by);
+    FOR INSERT TO authenticated WITH CHECK ((SELECT auth.uid()) = reported_by);
 CREATE POLICY station_prices_auth_update ON public.station_prices
-    FOR UPDATE USING (auth.uid() = reported_by) WITH CHECK (auth.uid() = reported_by);
+    FOR UPDATE TO authenticated USING ((SELECT auth.uid()) = reported_by) WITH CHECK ((SELECT auth.uid()) = reported_by);
 
 -- 5. Refuel Logs: strictly private to owner (aggregated cross-user via SECURITY DEFINER FQI trigger/RPC)
 CREATE POLICY refuel_logs_owner_all ON public.refuel_logs
-    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+    FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
 
 -- 6. Station Verifications: public read, authenticated insert own
 CREATE POLICY verifications_public_select ON public.station_verifications
     FOR SELECT USING (TRUE);
 CREATE POLICY verifications_auth_insert ON public.station_verifications
-    FOR INSERT WITH CHECK (auth.uid() = user_id);
+    FOR INSERT TO authenticated WITH CHECK ((SELECT auth.uid()) = user_id);
 
 -- 7. Maintenance Expenses: strictly owner-only
 CREATE POLICY maintenance_owner_all ON public.maintenance_expenses
-    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+    FOR ALL TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK ((SELECT auth.uid()) = user_id);
 
--- 8. Storage RLS for coco-signboards bucket
+-- 8. Storage RLS for coco-signboards bucket (SELECT + INSERT + UPDATE required for upsert)
 CREATE POLICY coco_signboards_public_read ON storage.objects
     FOR SELECT USING (bucket_id = 'coco-signboards');
 CREATE POLICY coco_signboards_auth_upload ON storage.objects
-    FOR INSERT WITH CHECK (bucket_id = 'coco-signboards' AND auth.role() = 'authenticated');
-
+    FOR INSERT TO authenticated WITH CHECK (bucket_id = 'coco-signboards' AND (SELECT auth.uid()) IS NOT NULL);
+CREATE POLICY coco_signboards_auth_update ON storage.objects
+    FOR UPDATE TO authenticated USING (bucket_id = 'coco-signboards' AND (SELECT auth.uid()) IS NOT NULL)
+    WITH CHECK (bucket_id = 'coco-signboards' AND (SELECT auth.uid()) IS NOT NULL);

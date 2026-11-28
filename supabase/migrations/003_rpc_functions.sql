@@ -170,8 +170,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_refuel_logs_recalc_fqi ON public.refuel_logs;
-CREATE TRIGGER trg_refuel_logs_recalc_fqi
+CREATE OR REPLACE TRIGGER trg_refuel_logs_recalc_fqi
     AFTER INSERT OR UPDATE ON public.refuel_logs
     FOR EACH ROW
     EXECUTE FUNCTION public.trg_refuel_logs_recalc_fqi_fn();
