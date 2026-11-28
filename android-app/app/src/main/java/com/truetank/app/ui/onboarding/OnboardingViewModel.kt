@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.truetank.app.data.local.OnboardingPreferences
 import com.truetank.app.data.location.LocationService
 import com.truetank.app.domain.model.Vehicle
+import com.truetank.app.domain.model.VehicleStylePreset
 import com.truetank.app.domain.model.VehicleType
 import com.truetank.app.domain.repository.StationRepository
 import com.truetank.app.domain.repository.VehicleRepository
@@ -19,9 +20,11 @@ import javax.inject.Inject
 
 data class OnboardingUiState(
     val vehicleName: String = "",
-    val vehicleType: VehicleType = VehicleType.CAR,
-    val fuelType: String = "DIESEL",
-    val tankCapacityText: String = "45",
+    val vehicleType: VehicleType = VehicleType.BIKE,
+    val stylePreset: VehicleStylePreset = VehicleStylePreset.ADV_BIKE,
+    val paintColorHex: Long = 0xFF8C7A6BL,
+    val fuelType: String = "PETROL",
+    val tankCapacityText: String = "17",
     val addCustomVehicle: Boolean = false,
     val hasLocationPermission: Boolean = false,
     val hasCameraPermission: Boolean = false,
@@ -51,8 +54,30 @@ class OnboardingViewModel @Inject constructor(
             VehicleType.SUV -> "55"
             else -> "45"
         }
-        it.copy(vehicleType = type, tankCapacityText = defaultTank)
+        it.copy(
+            vehicleType = type,
+            stylePreset = VehicleStylePreset.defaultFor(type),
+            tankCapacityText = defaultTank
+        )
     }
+
+    fun setStylePreset(preset: VehicleStylePreset) = _uiState.update {
+        val mappedType = when (preset) {
+            VehicleStylePreset.ADV_BIKE, VehicleStylePreset.CRUISER_BIKE, VehicleStylePreset.SPORT_BIKE -> VehicleType.BIKE
+            VehicleStylePreset.SCOOTER -> VehicleType.SCOOTER
+            VehicleStylePreset.SUV -> VehicleType.SUV
+            VehicleStylePreset.CAR_HATCH -> VehicleType.CAR
+        }
+        val defaultTank = when (preset) {
+            VehicleStylePreset.SCOOTER -> "6"
+            VehicleStylePreset.ADV_BIKE, VehicleStylePreset.CRUISER_BIKE, VehicleStylePreset.SPORT_BIKE -> "14"
+            VehicleStylePreset.SUV -> "55"
+            VehicleStylePreset.CAR_HATCH -> "45"
+        }
+        it.copy(stylePreset = preset, vehicleType = mappedType, tankCapacityText = defaultTank)
+    }
+
+    fun setPaintColorHex(hex: Long) = _uiState.update { it.copy(paintColorHex = hex) }
 
     fun setFuelType(fuel: String) = _uiState.update { it.copy(fuelType = fuel) }
 
@@ -99,7 +124,9 @@ class OnboardingViewModel @Inject constructor(
                         fuelTypes = listOf(state.fuelType),
                         tankCapacityLiters = cap,
                         baselineMixedKmpl = baseline,
-                        isPrimary = true
+                        isPrimary = true,
+                        stylePreset = state.stylePreset,
+                        paintColorHex = state.paintColorHex
                     )
                 )
             }
@@ -113,3 +140,4 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 }
+

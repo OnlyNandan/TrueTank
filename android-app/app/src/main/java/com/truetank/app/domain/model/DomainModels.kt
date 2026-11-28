@@ -14,6 +14,24 @@ data class UserProfile(
     val syncStatus: SyncStatus = SyncStatus.PENDING
 )
 
+enum class VehicleStylePreset(val label: String, val isTwoWheeler: Boolean) {
+    ADV_BIKE("ADV / Touring", true),
+    CRUISER_BIKE("Cruiser / Classic", true),
+    SPORT_BIKE("Street / Sport", true),
+    SCOOTER("Scooter", true),
+    CAR_HATCH("Hatch / Sedan", false),
+    SUV("SUV / Crossover", false);
+
+    companion object {
+        fun defaultFor(vehicleType: VehicleType): VehicleStylePreset = when (vehicleType) {
+            VehicleType.BIKE -> ADV_BIKE
+            VehicleType.SCOOTER -> SCOOTER
+            VehicleType.SUV -> SUV
+            VehicleType.CAR, VehicleType.CNG, VehicleType.HYBRID -> CAR_HATCH
+        }
+    }
+}
+
 data class Vehicle(
     val id: String,
     val userId: String,
@@ -31,7 +49,9 @@ data class Vehicle(
     val isDeleted: Boolean = false,
     val deletedAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis(),
-    val syncStatus: SyncStatus = SyncStatus.PENDING
+    val syncStatus: SyncStatus = SyncStatus.PENDING,
+    val stylePreset: VehicleStylePreset = VehicleStylePreset.defaultFor(vehicleType),
+    val paintColorHex: Long = 0xFF10B981
 ) {
     fun configuredBaselineFor(mode: DrivingMode): Double? = when (mode) {
         DrivingMode.CITY -> baselineCityKmpl ?: baselineMixedKmpl

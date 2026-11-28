@@ -45,6 +45,8 @@ data class DashboardUiState(
     val mixedAvgKmpl: Double? = null,
     val totalDistanceKm: Double = 0.0,
     val runningCostPerKm: Double? = null,
+    val estimatedTankRangeKm: Double? = null,
+    val nextPitstopOdometerKm: Double? = null,
     val latestFuelRate: Double = 102.86,
     val monthlyFuelSpend: Double = 0.0,
     val totalFuelSpend: Double = 0.0,
@@ -161,6 +163,21 @@ class DashboardViewModel @Inject constructor(
             )
         }
 
+        val effectiveKmpl = baseline ?: lastMileage
+        val fullTankRangeKm = if (vehicle != null && effectiveKmpl != null) {
+            vehicle.tankCapacityLiters * effectiveKmpl
+        } else {
+            null
+        }
+        val lastLog = vehicleLogs.lastOrNull()
+        val nextPitstopOdo = if (vehicle != null && effectiveKmpl != null && lastLog != null) {
+            val reserveL = if (vehicle.stylePreset.isTwoWheeler) 2.5 else 7.0
+            val safeUsableL = (vehicle.tankCapacityLiters - reserveL).coerceAtLeast(vehicle.tankCapacityLiters * 0.75)
+            lastLog.odometer + safeUsableL * effectiveKmpl
+        } else {
+            null
+        }
+
         DashboardUiState(
             isReady = ready,
             vehicles = vehicles,
@@ -173,6 +190,8 @@ class DashboardViewModel @Inject constructor(
             mixedAvgKmpl = modeAvg(DrivingMode.MIXED),
             totalDistanceKm = totalDistance,
             runningCostPerKm = runningCostPerKm,
+            estimatedTankRangeKm = fullTankRangeKm,
+            nextPitstopOdometerKm = nextPitstopOdo,
             latestFuelRate = vehicleLogs.lastOrNull()?.pricePerLiter ?: 102.86,
             monthlyFuelSpend = monthlyFuel,
             totalFuelSpend = totalFuelCost,

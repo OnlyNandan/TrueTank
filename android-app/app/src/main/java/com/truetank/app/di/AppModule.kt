@@ -2,6 +2,8 @@ package com.truetank.app.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.truetank.app.data.local.TrueTankDatabase
@@ -30,10 +32,18 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN style_preset TEXT NOT NULL DEFAULT 'CAR_HATCH'")
+            db.execSQL("ALTER TABLE vehicles ADD COLUMN paint_color_hex INTEGER NOT NULL DEFAULT 4279286145")
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): TrueTankDatabase =
         Room.databaseBuilder(context, TrueTankDatabase::class.java, "truetank.db")
+            .addMigrations(MIGRATION_1_2)
             .fallbackToDestructiveMigration()
             .build()
 }

@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageCapture
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,6 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LocationOn
@@ -134,6 +137,7 @@ fun QuickScanScreen(
     var vehicleMenuOpen by remember { mutableStateOf(false) }
     var showPinPumpDialog by remember { mutableStateOf(false) }
     var demoMenuOpen by remember { mutableStateOf(false) }
+    var showAdvancedOptions by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -434,128 +438,165 @@ fun QuickScanScreen(
             }
         }
 
-        // Inputs Card
-        Surface(color = colors.surface, shape = RoundedCornerShape(18.dp)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Express Pitstop Inputs Card (Clean 3-field quick entry + 1-tap Advanced Options)
+        Surface(color = colors.surface, shape = RoundedCornerShape(20.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = state.odometerText,
+                    onValueChange = viewModel::onOdometerChanged,
+                    label = { Text("Odometer (km)", fontSize = 12.sp) },
+                    placeholder = state.lastVehicleOdometer?.let { { Text("Previous ${it.toInt()} km", fontSize = 12.sp) } },
+                    textStyle = CockpitMonoStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = state.volumeText,
                         onValueChange = { viewModel.onTriadInputChanged(TriadField.VOLUME, it) },
-                        label = { Text("Litres", fontSize = 11.sp) },
-                        textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
+                        label = { Text("Litres", fontSize = 12.sp) },
+                        textStyle = CockpitMonoStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = state.rateText,
-                        onValueChange = { viewModel.onTriadInputChanged(TriadField.RATE, it) },
-                        label = { Text("Rate ₹/L", fontSize = 11.sp) },
-                        textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = state.totalText,
                         onValueChange = { viewModel.onTriadInputChanged(TriadField.TOTAL, it) },
-                        label = { Text("Total ₹", fontSize = 11.sp) },
-                        textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
+                        label = { Text("Total ₹", fontSize = 12.sp) },
+                        textStyle = CockpitMonoStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = state.odometerText,
-                        onValueChange = viewModel::onOdometerChanged,
-                        label = { Text("Odometer (km)", fontSize = 11.sp) },
-                        placeholder = state.lastVehicleOdometer?.let { { Text("Last ${it.toInt()}", fontSize = 11.sp) } },
-                        textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.2f)
-                    )
-                    OutlinedTextField(
-                        value = state.densityText,
-                        onValueChange = viewModel::onDensityChanged,
-                        label = { Text("Density kg/m³", fontSize = 11.sp) },
-                        textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
                 }
 
                 state.estimatedPreviewKmpl?.let { (dist, estKmpl) ->
-                    Surface(color = ElectricBlueAccent.copy(alpha = 0.12f), shape = RoundedCornerShape(10.dp)) {
+                    Surface(color = ElectricBlueAccent.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("+${"%.0f".format(dist)} km trip", color = colors.textPrimary, fontSize = 12.sp)
                             Text(
                                 text = "~${"%.2f".format(estKmpl)} km/L",
-                                style = CockpitMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ElectricBlueAccent)
+                                style = CockpitMonoStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ElectricBlueAccent)
                             )
                         }
                     }
                 }
 
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceElevated)
+                        .clickable { showAdvancedOptions = !showAdvancedOptions }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("PETROL", "DIESEL", "XP95", "SPEED", "POWER", "V-POWER", "CNG").forEach { grade ->
-                        FilterChip(
-                            selected = state.fuelGrade == grade,
-                            onClick = { viewModel.onFuelGradeChanged(grade) },
-                            label = { Text(grade, fontSize = 11.sp) },
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                    }
-                }
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FillType.entries.forEach { ft ->
-                        FilterChip(
-                            selected = state.fillType == ft,
-                            onClick = { viewModel.onFillTypeChanged(ft) },
-                            label = { Text(if (ft == FillType.FULL) "Full Tank" else "Partial", fontSize = 11.sp) },
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                    }
-                    DrivingMode.entries.forEach { dm ->
-                        FilterChip(
-                            selected = state.drivingMode == dm,
-                            onClick = { viewModel.onDrivingModeChanged(dm) },
-                            label = { Text(dm.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 11.sp) },
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                    }
-                    FilterChip(
-                        selected = state.missedPrevious,
-                        onClick = { viewModel.onMissedPreviousToggled(!state.missedPrevious) },
-                        label = { Text("Missed Fill", fontSize = 11.sp) },
-                        shape = RoundedCornerShape(18.dp)
+                    val rateLabel = state.rateText.ifBlank { "Auto" }
+                    val fillLabel = if (state.fillType == FillType.FULL) "Full Tank" else "Partial"
+                    Text(
+                        text = "${state.fuelGrade} • ₹$rateLabel/L • $fillLabel",
+                        style = CockpitMonoStyle.copy(fontSize = 12.sp, color = colors.textSecondary)
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (showAdvancedOptions) "Less" else "Options",
+                            color = ElectricBlueAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedOptions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = ElectricBlueAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
-                OutlinedTextField(
-                    value = state.notes,
-                    onValueChange = viewModel::onNotesChanged,
-                    label = { Text("Notes (optional)", fontSize = 12.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                AnimatedVisibility(visible = showAdvancedOptions) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = state.rateText,
+                                onValueChange = { viewModel.onTriadInputChanged(TriadField.RATE, it) },
+                                label = { Text("Rate ₹/L", fontSize = 11.sp) },
+                                textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = state.densityText,
+                                onValueChange = viewModel::onDensityChanged,
+                                label = { Text("Density kg/m³", fontSize = 11.sp) },
+                                textStyle = CockpitMonoStyle.copy(fontSize = 15.sp),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("PETROL", "DIESEL", "XP95", "SPEED", "POWER", "V-POWER", "CNG").forEach { grade ->
+                                FilterChip(
+                                    selected = state.fuelGrade == grade,
+                                    onClick = { viewModel.onFuelGradeChanged(grade) },
+                                    label = { Text(grade, fontSize = 11.sp) },
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                            }
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FillType.entries.forEach { ft ->
+                                FilterChip(
+                                    selected = state.fillType == ft,
+                                    onClick = { viewModel.onFillTypeChanged(ft) },
+                                    label = { Text(if (ft == FillType.FULL) "Full Tank" else "Partial", fontSize = 11.sp) },
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                            }
+                            DrivingMode.entries.forEach { dm ->
+                                FilterChip(
+                                    selected = state.drivingMode == dm,
+                                    onClick = { viewModel.onDrivingModeChanged(dm) },
+                                    label = { Text(dm.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 11.sp) },
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                            }
+                            FilterChip(
+                                selected = state.missedPrevious,
+                                onClick = { viewModel.onMissedPreviousToggled(!state.missedPrevious) },
+                                label = { Text("Missed Fill", fontSize = 11.sp) },
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = state.notes,
+                            onValueChange = viewModel::onNotesChanged,
+                            label = { Text("Notes (optional)", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
 

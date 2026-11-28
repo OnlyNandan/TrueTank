@@ -130,3 +130,4 @@ class OverpassStationFetcher @Inject constructor(
         else -> FuelBrand.OTHER
     }
 }
+

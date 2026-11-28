@@ -28,7 +28,7 @@ import com.truetank.app.data.local.entity.VehicleEntity
         StationVerificationEntity::class,
         MaintenanceExpenseEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

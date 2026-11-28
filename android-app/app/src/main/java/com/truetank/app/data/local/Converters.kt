@@ -10,6 +10,7 @@ import com.truetank.app.domain.model.FuelBrand
 import com.truetank.app.domain.model.MaintenanceCategory
 import com.truetank.app.domain.model.SyncStatus
 import com.truetank.app.domain.model.UserTier
+import com.truetank.app.domain.model.VehicleStylePreset
 import com.truetank.app.domain.model.VehicleType
 import com.truetank.app.domain.model.VerificationType
 
@@ -31,6 +32,9 @@ class Converters {
 
     @TypeConverter fun fromVehicleType(v: VehicleType): String = v.name
     @TypeConverter fun toVehicleType(v: String): VehicleType = runCatching { VehicleType.valueOf(v) }.getOrDefault(VehicleType.CAR)
+
+    @TypeConverter fun fromVehicleStylePreset(v: VehicleStylePreset): String = v.name
+    @TypeConverter fun toVehicleStylePreset(v: String): VehicleStylePreset = runCatching { VehicleStylePreset.valueOf(v) }.getOrDefault(VehicleStylePreset.CAR_HATCH)
 
     @TypeConverter fun fromFqiConfidence(v: FqiConfidence): String = v.name
     @TypeConverter fun toFqiConfidence(v: String): FqiConfidence = runCatching { FqiConfidence.valueOf(v) }.getOrDefault(FqiConfidence.LOW)

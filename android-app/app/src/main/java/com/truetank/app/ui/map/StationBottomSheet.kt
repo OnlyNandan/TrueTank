@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -143,10 +144,10 @@ fun StationBottomSheetContent(
             fontSize = 12.sp
         )
 
-        // Primary Cockpit Actions: Navigate + Log Refuel Here
+        // Primary Cockpit Actions: Navigate + Log Refuel Here (Glove-friendly 48dp)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Button(
                 onClick = onNavigateClick,
@@ -154,12 +155,12 @@ fun StationBottomSheetContent(
                     containerColor = ElectricBlueAccent,
                     contentColor = Color.White
                 ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(48.dp)
             ) {
-                Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Navigate", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Navigate", fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
 
             Button(
@@ -168,12 +169,31 @@ fun StationBottomSheetContent(
                     containerColor = EmeraldAccent,
                     contentColor = Color(0xFF042F1E)
                 ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(48.dp)
             ) {
-                Icon(Icons.Default.LocalGasStation, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.LocalGasStation, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Scan / Log Here", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Pitstop Log", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Rider Anti-Scam Checklist
+        Surface(
+            color = colors.surfaceElevated,
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Verified, contentDescription = null, tint = EmeraldAccent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = "Pre-fill check: confirm 0.00 reset • ask printed density slip • watch nozzle lock",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
             }
         }
 

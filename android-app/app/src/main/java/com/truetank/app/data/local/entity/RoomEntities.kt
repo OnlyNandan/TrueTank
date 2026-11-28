@@ -12,6 +12,7 @@ import com.truetank.app.domain.model.FuelBrand
 import com.truetank.app.domain.model.MaintenanceCategory
 import com.truetank.app.domain.model.SyncStatus
 import com.truetank.app.domain.model.UserTier
+import com.truetank.app.domain.model.VehicleStylePreset
 import com.truetank.app.domain.model.VehicleType
 import com.truetank.app.domain.model.VerificationType
 
@@ -48,7 +49,9 @@ data class VehicleEntity(
     @ColumnInfo(name = "is_deleted") val isDeleted: Boolean,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
-    @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus
+    @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus,
+    @ColumnInfo(name = "style_preset") val stylePreset: VehicleStylePreset = VehicleStylePreset.CAR_HATCH,
+    @ColumnInfo(name = "paint_color_hex") val paintColorHex: Long = 0xFF10B981L
 )
 
 @Entity(tableName = "stations")
@@ -121,7 +124,9 @@ data class RefuelLogEntity(
     @ColumnInfo(name = "is_deleted") val isDeleted: Boolean,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
-    @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus
+    @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus,
+    @ColumnInfo(name = "style_preset") val stylePreset: VehicleStylePreset = VehicleStylePreset.CAR_HATCH,
+    @ColumnInfo(name = "paint_color_hex") val paintColorHex: Long = 0xFF10B981L
 )
 
 @Entity(tableName = "station_verifications")

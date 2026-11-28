@@ -69,7 +69,9 @@ fun VehicleEntity.toDomain(): Vehicle = Vehicle(
     isDeleted = isDeleted,
     deletedAt = deletedAt,
     updatedAt = updatedAt,
-    syncStatus = syncStatus
+    syncStatus = syncStatus,
+    stylePreset = stylePreset,
+    paintColorHex = paintColorHex
 )
 
 fun Vehicle.toEntity(): VehicleEntity = VehicleEntity(
@@ -89,7 +91,9 @@ fun Vehicle.toEntity(): VehicleEntity = VehicleEntity(
     isDeleted = isDeleted,
     deletedAt = deletedAt,
     updatedAt = updatedAt,
-    syncStatus = syncStatus
+    syncStatus = syncStatus,
+    stylePreset = stylePreset,
+    paintColorHex = paintColorHex
 )
 
 data class AmenitiesDto(

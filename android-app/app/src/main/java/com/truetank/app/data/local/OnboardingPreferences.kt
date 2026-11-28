@@ -31,3 +31,4 @@ class OnboardingPreferences @Inject constructor(
         private const val KEY_ONBOARDING_DONE = "onboarding_completed"
     }
 }
+

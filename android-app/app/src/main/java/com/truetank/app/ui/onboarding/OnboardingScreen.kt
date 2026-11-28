@@ -66,6 +66,9 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.truetank.app.domain.model.VehicleType
+import com.truetank.app.ui.components.VehicleColorSwatchStrip
+import com.truetank.app.ui.components.VehicleShowroomCanvas
+import com.truetank.app.ui.components.VehicleStylePresetStrip
 import com.truetank.app.ui.theme.ElectricBlueAccent
 import com.truetank.app.ui.theme.EmeraldAccent
 import com.truetank.app.ui.theme.LocalTrueTankColors
@@ -310,16 +313,36 @@ private fun VehicleSetupStep(
 
         Surface(
             color = colors.surface,
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(22.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                VehicleShowroomCanvas(
+                    stylePreset = state.stylePreset,
+                    paintColorHex = state.paintColorHex,
+                    modifier = Modifier.fillMaxWidth().height(115.dp),
+                    interactive = true
+                )
+
+                VehicleColorSwatchStrip(
+                    selectedColorHex = state.paintColorHex,
+                    onSelectColor = { viewModel.setPaintColorHex(it.colorHex) }
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Ride Silhouette", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    VehicleStylePresetStrip(
+                        selectedPreset = state.stylePreset,
+                        onSelectPreset = viewModel::setStylePreset
+                    )
+                }
+
                 OutlinedTextField(
                     value = state.vehicleName,
                     onValueChange = viewModel::setVehicleName,
-                    label = { Text("Vehicle Name (e.g. Creta Diesel, Swift)") },
+                    label = { Text("Nickname (e.g. Himalayan 450, Creta)") },
                     leadingIcon = { Icon(Icons.Default.DirectionsCar, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -334,19 +357,6 @@ private fun VehicleSetupStep(
                                 selected = state.fuelType == fuel,
                                 onClick = { viewModel.setFuelType(fuel) },
                                 label = { Text(fuel, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Vehicle Type", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(VehicleType.CAR, VehicleType.SUV, VehicleType.BIKE, VehicleType.SCOOTER).forEach { vt ->
-                            FilterChip(
-                                selected = state.vehicleType == vt,
-                                onClick = { viewModel.setVehicleType(vt) },
-                                label = { Text(vt.name, fontSize = 12.sp) }
                             )
                         }
                     }
@@ -510,3 +520,4 @@ private fun PermissionStatusCard(
         }
     }
 }
+

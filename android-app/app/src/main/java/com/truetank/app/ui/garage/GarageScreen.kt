@@ -19,18 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ElectricCar
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +61,12 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.truetank.app.domain.model.MaintenanceCategory
+import com.truetank.app.domain.model.VehicleStylePreset
 import com.truetank.app.domain.model.VehicleType
+import com.truetank.app.ui.components.TrueTankPaintSwatches
+import com.truetank.app.ui.components.VehicleColorSwatchStrip
+import com.truetank.app.ui.components.VehicleShowroomCanvas
+import com.truetank.app.ui.components.VehicleStylePresetStrip
 import com.truetank.app.ui.theme.AmberAccent
 import com.truetank.app.ui.theme.CockpitMonoStyle
 import com.truetank.app.ui.theme.CrimsonAccent
@@ -82,6 +87,10 @@ fun GarageScreen(
     var showAddVehicle by remember { mutableStateOf(false) }
     var showAddReminder by remember { mutableStateOf(false) }
     var showTrashBin by remember { mutableStateOf(false) }
+    var selectedShowroomId by remember { mutableStateOf<String?>(null) }
+    val showroomVehicle = selectedShowroomId?.let { id -> state.vehicles.firstOrNull { it.id == id } }
+        ?: state.vehicles.firstOrNull { it.isPrimary }
+        ?: state.vehicles.firstOrNull()
 
     val openCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
@@ -152,76 +161,130 @@ fun GarageScreen(
             }
         }
 
-        // Apple-Wallet-style Fleet List
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.vehicles.forEach { vehicle ->
-                    val vLogs = state.allLogs.filter { it.vehicleId == vehicle.id }
-                    val latestOdo = vLogs.maxOfOrNull { it.odometer }
-                    val avgKmpl = vLogs.mapNotNull { it.calculatedMileage }.takeIf { it.isNotEmpty() }?.average()
-                    val vIcon = when (vehicle.vehicleType) {
-                        VehicleType.BIKE, VehicleType.SCOOTER -> Icons.Rounded.TwoWheeler
-                        VehicleType.HYBRID -> Icons.Rounded.ElectricCar
-                        else -> Icons.Rounded.DirectionsCar
-                    }
-
-                    Surface(color = colors.surface, shape = RoundedCornerShape(20.dp)) {
+        // Hero Interactive Vehicle Showroom (Zero-bloat 2.5D Canvas + Paint Studio)
+        showroomVehicle?.let { activeVehicle ->
+            val vLogs = state.allLogs.filter { it.vehicleId == activeVehicle.id }
+            val latestOdo = vLogs.maxOfOrNull { it.odometer }
+            val avgKmpl = vLogs.mapNotNull { it.calculatedMileage }.takeIf { it.isNotEmpty() }?.average()
+                ?: activeVehicle.baselineMixedKmpl
+            item {
+                Surface(color = colors.surface, shape = RoundedCornerShape(24.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Surface(
-                                color = (if (vehicle.isPrimary) EmeraldAccent else ElectricBlueAccent).copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = vIcon,
-                                        contentDescription = null,
-                                        tint = if (vehicle.isPrimary) EmeraldAccent else ElectricBlueAccent,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(vehicle.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                                    Surface(color = colors.surfaceElevated, shape = RoundedCornerShape(6.dp)) {
-                                        Text(
-                                            text = vehicle.fuelTypes.joinToString("/"),
-                                            color = EmeraldAccent,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "${vehicle.make} ${vehicle.model} (${vehicle.year}) • ${vehicle.tankCapacityLiters}L",
+                                    text = activeVehicle.name,
+                                    color = colors.textPrimary,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${activeVehicle.make} ${activeVehicle.model} • ${activeVehicle.year} • ${activeVehicle.fuelTypes.joinToString("/")} • ${activeVehicle.tankCapacityLiters.toInt()}L",
                                     color = colors.textSecondary,
                                     fontSize = 12.sp
                                 )
+                            }
+                            Surface(color = colors.surfaceElevated, shape = RoundedCornerShape(10.dp)) {
                                 Text(
-                                    text = "Odo ${latestOdo?.toInt() ?: 0} km${avgKmpl?.let { " • ${"%.1f".format(it)} km/L" } ?: ""}",
-                                    style = CockpitMonoStyle.copy(fontSize = 12.sp, color = colors.textPrimary)
+                                    text = avgKmpl?.let { "${"%.1f".format(it)} km/L" } ?: "Ready",
+                                    style = CockpitMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldAccent),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        VehicleShowroomCanvas(
+                            stylePreset = activeVehicle.stylePreset,
+                            paintColorHex = activeVehicle.paintColorHex,
+                            modifier = Modifier.fillMaxWidth().height(175.dp),
+                            interactive = true
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = latestOdo?.let { "Odometer ${it.toInt()} km" } ?: "Odometer ready",
+                                style = CockpitMonoStyle.copy(fontSize = 11.sp, color = colors.textSecondary)
+                            )
+                            Text("Drag ride to tilt", color = colors.textSecondary, fontSize = 11.sp)
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.border)
+
+                        VehicleColorSwatchStrip(
+                            selectedColorHex = activeVehicle.paintColorHex,
+                            onSelectColor = { swatch ->
+                                viewModel.updateVehicleShowroom(activeVehicle.id, activeVehicle.stylePreset, swatch.colorHex)
+                            }
+                        )
+
+                        VehicleStylePresetStrip(
+                            selectedPreset = activeVehicle.stylePreset,
+                            onSelectPreset = { preset ->
+                                viewModel.updateVehicleShowroom(activeVehicle.id, preset, activeVehicle.paintColorHex)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Apple-Wallet-style Clean Fleet List
+        item {
+            Surface(color = colors.surface, shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    state.vehicles.forEachIndexed { idx, vehicle ->
+                        val vLogs = state.allLogs.filter { it.vehicleId == vehicle.id }
+                        val avgKmpl = vLogs.mapNotNull { it.calculatedMileage }.takeIf { it.isNotEmpty() }?.average()
+                        val isShowroomSelected = showroomVehicle?.id == vehicle.id
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isShowroomSelected) colors.surfaceElevated.copy(alpha = 0.65f) else Color.Transparent)
+                                .clickable { selectedShowroomId = vehicle.id }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            VehicleShowroomCanvas(
+                                stylePreset = vehicle.stylePreset,
+                                paintColorHex = vehicle.paintColorHex,
+                                modifier = Modifier.width(68.dp).height(42.dp),
+                                interactive = false
+                            )
+
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(vehicle.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(
+                                    text = "${vehicle.fuelTypes.joinToString("/")} • ${vehicle.tankCapacityLiters.toInt()}L${avgKmpl?.let { " • ${"%.1f".format(it)} km/L" } ?: ""}",
+                                    style = CockpitMonoStyle.copy(fontSize = 11.sp, color = colors.textSecondary)
                                 )
                             }
 
-                            Row {
-                                IconButton(onClick = { viewModel.setPrimaryVehicle(vehicle.id) }) {
-                                    Icon(
-                                        Icons.Rounded.Star,
-                                        contentDescription = "Primary",
-                                        tint = if (vehicle.isPrimary) EmeraldAccent else colors.textSecondary
-                                    )
-                                }
-                                IconButton(onClick = { viewModel.softDeleteVehicle(vehicle.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Move to Trash", tint = colors.textSecondary)
-                                }
+                            IconButton(onClick = { viewModel.setPrimaryVehicle(vehicle.id) }) {
+                                Icon(
+                                    Icons.Rounded.Star,
+                                    contentDescription = "Primary",
+                                    tint = if (vehicle.isPrimary) EmeraldAccent else colors.textSecondary
+                                )
                             }
+                            IconButton(onClick = { viewModel.softDeleteVehicle(vehicle.id) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Move to Trash", tint = colors.textSecondary)
+                            }
+                        }
+                        if (idx < state.vehicles.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = colors.border)
                         }
                     }
                 }
@@ -382,16 +445,31 @@ fun GarageScreen(
         var make by remember { mutableStateOf("") }
         var model by remember { mutableStateOf("") }
         var yearText by remember { mutableStateOf("2025") }
-        var capText by remember { mutableStateOf("45") }
-        var type by remember { mutableStateOf(VehicleType.CAR) }
-        var selectedFuel by remember { mutableStateOf("DIESEL") }
+        var capText by remember { mutableStateOf("13") }
+        var type by remember { mutableStateOf(VehicleType.BIKE) }
+        var stylePreset by remember { mutableStateOf(VehicleStylePreset.ADV_BIKE) }
+        var paintHex by remember { mutableLongStateOf(TrueTankPaintSwatches.first().colorHex) }
+        var selectedFuel by remember { mutableStateOf("PETROL") }
 
         AlertDialog(
             onDismissRequest = { showAddVehicle = false },
             containerColor = colors.surface,
             title = { Text("Add Vehicle", color = colors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    VehicleShowroomCanvas(
+                        stylePreset = stylePreset,
+                        paintColorHex = paintHex,
+                        modifier = Modifier.fillMaxWidth().height(100.dp),
+                        interactive = true
+                    )
+                    VehicleColorSwatchStrip(
+                        selectedColorHex = paintHex,
+                        onSelectColor = { paintHex = it.colorHex }
+                    )
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nickname") }, singleLine = true)
                     OutlinedTextField(value = make, onValueChange = { make = it }, label = { Text("Make") }, singleLine = true)
                     OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model") }, singleLine = true)
@@ -418,19 +496,44 @@ fun GarageScreen(
                         }
                     }
                     Text("Body Style", color = colors.textSecondary, fontSize = 11.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        VehicleType.entries.forEach { vt ->
-                            FilterChip(selected = type == vt, onClick = { type = vt }, label = { Text(vt.name, fontSize = 10.sp) })
+                    VehicleStylePresetStrip(
+                        selectedPreset = stylePreset,
+                        onSelectPreset = { preset ->
+                            stylePreset = preset
+                            type = when (preset) {
+                                VehicleStylePreset.ADV_BIKE, VehicleStylePreset.CRUISER_BIKE, VehicleStylePreset.SPORT_BIKE -> {
+                                    capText = "13"; VehicleType.BIKE
+                                }
+                                VehicleStylePreset.SCOOTER -> {
+                                    capText = "6"; VehicleType.SCOOTER
+                                }
+                                VehicleStylePreset.SUV -> {
+                                    capText = "55"; VehicleType.SUV
+                                }
+                                VehicleStylePreset.CAR_HATCH -> {
+                                    capText = "42"; VehicleType.CAR
+                                }
+                            }
                         }
-                    }
+                    )
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     val y = yearText.toIntOrNull() ?: 2025
-                    val c = capText.toDoubleOrNull() ?: 45.0
+                    val c = capText.toDoubleOrNull() ?: 13.0
                     if (name.isNotBlank()) {
-                        viewModel.addVehicle(name.trim(), make.ifBlank { "Custom" }, model.ifBlank { name.trim() }, y, type, listOf(selectedFuel), c)
+                        viewModel.addVehicle(
+                            name = name.trim(),
+                            make = make.ifBlank { "Custom" },
+                            model = model.ifBlank { name.trim() },
+                            year = y,
+                            type = type,
+                            fuelTypes = listOf(selectedFuel),
+                            tankCapacity = c,
+                            stylePreset = stylePreset,
+                            paintColorHex = paintHex
+                        )
                         showAddVehicle = false
                     }
                 }) { Text("Save") }

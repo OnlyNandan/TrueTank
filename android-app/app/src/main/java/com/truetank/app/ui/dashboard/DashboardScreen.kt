@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,6 +61,7 @@ import com.truetank.app.ui.components.MileageTrendChart
 import com.truetank.app.ui.components.SpendBreakdownCard
 import com.truetank.app.ui.components.SpendSlice
 import com.truetank.app.ui.components.TelemetryCard
+import com.truetank.app.ui.components.VehicleShowroomCanvas
 import com.truetank.app.ui.theme.AmberAccent
 import com.truetank.app.ui.theme.CockpitMonoStyle
 import com.truetank.app.ui.theme.CrimsonAccent
@@ -181,11 +183,11 @@ fun DashboardScreen(
         }
 
         if (selectedTab == 0) {
-            // Hero Efficiency Card
+            // Hero Efficiency & Tank Range Card
             item {
                 Surface(
                     color = colors.surface,
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(24.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -194,7 +196,7 @@ fun DashboardScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("Latest Tank Mileage", color = colors.textSecondary, fontSize = 13.sp)
@@ -211,13 +213,51 @@ fun DashboardScreen(
                                         modifier = Modifier.padding(bottom = 5.dp)
                                     )
                                 }
+                                state.personalBestKmpl?.let { best ->
+                                    Text(
+                                        text = "Best ${"%.1f".format(best)} km/L",
+                                        style = CockpitMonoStyle.copy(fontSize = 12.sp, color = EmeraldAccent)
+                                    )
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Personal Best", color = colors.textSecondary, fontSize = 11.sp)
-                                Text(
-                                    text = state.personalBestKmpl?.let { "${"%.2f".format(it)} km/L" } ?: "--",
-                                    style = CockpitMonoStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = EmeraldAccent)
+                            state.selectedVehicle?.let { veh ->
+                                VehicleShowroomCanvas(
+                                    stylePreset = veh.stylePreset,
+                                    paintColorHex = veh.paintColorHex,
+                                    modifier = Modifier.width(114.dp).height(68.dp),
+                                    interactive = false
                                 )
+                            }
+                        }
+
+                        // Rivian/Ather-style Range Confidence Strip
+                        state.estimatedTankRangeKm?.let { fullRangeKm ->
+                            Surface(
+                                color = colors.surfaceElevated,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Full Tank Range", color = colors.textSecondary, fontSize = 11.sp)
+                                        Text(
+                                            text = "~${fullRangeKm.toInt()} km",
+                                            style = CockpitMonoStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                        )
+                                    }
+                                    state.nextPitstopOdometerKm?.let { stopOdo ->
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("Safe Pitstop By", color = colors.textSecondary, fontSize = 11.sp)
+                                            Text(
+                                                text = "Odo ${stopOdo.toInt()} km",
+                                                style = CockpitMonoStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AmberAccent)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -286,9 +326,9 @@ fun DashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("${idx + 1}. ${rank.station.name}", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                                        BrandBadge(brand = rank.station.brand)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${idx + 1}. ${rank.station.name}", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                        Text("${rank.station.brand.name} • ${rank.fillCount} fill(s)", color = colors.textSecondary, fontSize = 11.sp)
                                     }
                                     Text(
                                         text = "${"%.2f".format(rank.avgMileageKmpl)} km/L",

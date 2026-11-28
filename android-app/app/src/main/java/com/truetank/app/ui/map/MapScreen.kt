@@ -36,11 +36,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
@@ -468,7 +470,7 @@ fun MapScreen(
             }
         }
 
-        // Bottom Controls: Re-center GPS button + Single Calm Nearest Station Card
+        // Bottom Controls: Glove-Friendly Map Buttons + Calm Spotlight Card
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -479,57 +481,112 @@ fun MapScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
                 Surface(
-                    color = colors.surface.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surface.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(22.dp),
                     shadowElevation = 4.dp,
                     modifier = Modifier.clickable { viewModel.setPitstopSheetVisible(true) }
                 ) {
                     Text(
-                        text = if (state.isDiscoveringPumps) "Finding nearby pumps..." else "${state.filteredStations.size} stations • All List",
+                        text = if (state.isDiscoveringPumps) "Scanning nearby..." else "${state.filteredStations.size} stations",
                         color = colors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
 
-                Surface(
-                    color = colors.surface.copy(alpha = 0.95f),
-                    shape = CircleShape,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable {
-                            if (!state.hasLocationPermission) {
-                                locationLauncher.launch(
-                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                                )
-                            } else {
-                                viewModel.refreshUserLocationAndPumps(forceDiscovery = false)
-                                mapLibreMap?.animateCamera(
-                                    CameraUpdateFactory.newLatLngZoom(
-                                        LatLng(state.userCoords.lat, state.userCoords.lng),
-                                        14.2
-                                    )
-                                )
+                // Glove-friendly stacked Zoom + / - and Re-center GPS controls (50dp targets)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Surface(
+                        color = colors.surface.copy(alpha = 0.95f),
+                        shape = RoundedCornerShape(24.dp),
+                        shadowElevation = 4.dp
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clickable {
+                                        mapLibreMap?.let { map ->
+                                            val cam = map.cameraPosition
+                                            cam.target?.let { target ->
+                                                map.animateCamera(
+                                                    CameraUpdateFactory.newLatLngZoom(target, (cam.zoom + 1.2).coerceAtMost(18.5))
+                                                )
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Zoom in", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(28.dp)
+                                    .height(1.dp)
+                                    .background(colors.border)
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clickable {
+                                        mapLibreMap?.let { map ->
+                                            val cam = map.cameraPosition
+                                            cam.target?.let { target ->
+                                                map.animateCamera(
+                                                    CameraUpdateFactory.newLatLngZoom(target, (cam.zoom - 1.2).coerceAtLeast(4.5))
+                                                )
+                                            }
+                                        }
+                                    }
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
                             }
                         }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.MyLocation,
-                            contentDescription = "My GPS Location",
-                            tint = if (state.userCoords.isLiveGps) ElectricBlueAccent else colors.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    }
+
+                    Surface(
+                        color = colors.surface.copy(alpha = 0.95f),
+                        shape = CircleShape,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clickable {
+                                if (!state.hasLocationPermission) {
+                                    locationLauncher.launch(
+                                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    )
+                                } else {
+                                    viewModel.refreshUserLocationAndPumps(forceDiscovery = false)
+                                    mapLibreMap?.animateCamera(
+                                        CameraUpdateFactory.newLatLngZoom(
+                                            LatLng(state.userCoords.lat, state.userCoords.lng),
+                                            14.2
+                                        )
+                                    )
+                                }
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.MyLocation,
+                                contentDescription = "My GPS Location",
+                                tint = if (state.userCoords.isLiveGps) ElectricBlueAccent else colors.textSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Single Apple-Maps-style Nearest Station Spotlight Card
+            // Decluttered Apple-Maps-style Nearest Station Spotlight Card (Radical Subtraction)
             state.nearestStation?.let { st ->
                 val distKm = LocationService.distanceMeters(
                     state.userCoords.lat, state.userCoords.lng, st.lat, st.lng
@@ -537,10 +594,11 @@ fun MapScreen(
                 val showDiesel = MapFilterChip.DIESEL_STATIONS in state.selectedFilters
                 val gradeKey = if (showDiesel) "DIESEL" else "PETROL"
                 val gradePrice = state.latestPrices[st.id]?.firstOrNull { it.fuelGrade == gradeKey }?.pricePerUnit
+                val cocoLabel = if (st.cocoStatus.isCoco) "COCO • " else ""
 
                 Surface(
-                    color = colors.surface.copy(alpha = 0.96f),
-                    shape = RoundedCornerShape(20.dp),
+                    color = colors.surface.copy(alpha = 0.97f),
+                    shape = RoundedCornerShape(22.dp),
                     shadowElevation = 8.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -552,11 +610,11 @@ fun MapScreen(
                         }
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        FqiRing(score = st.fqiScore, size = 48.dp)
+                        FqiRing(score = st.fqiScore, size = 46.dp)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = st.name,
@@ -565,36 +623,33 @@ fun MapScreen(
                                 fontSize = 15.sp,
                                 maxLines = 1
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                BrandBadge(brand = st.brand)
-                                CocoBadge(status = st.cocoStatus)
-                            }
                             Text(
-                                text = "${"%.1f".format(distKm)} km${gradePrice?.let { " • ${if (showDiesel) "Diesel" else "Petrol"} ₹${"%.2f".format(it)}" } ?: ""}",
-                                style = CockpitMonoStyle.copy(fontSize = 11.sp, color = colors.textSecondary)
+                                text = "${st.brand.name} • $cocoLabel${"%.1f".format(distKm)} km${gradePrice?.let { " • ₹${"%.2f".format(it)}" } ?: ""}",
+                                style = CockpitMonoStyle.copy(fontSize = 12.sp, color = colors.textSecondary),
+                                maxLines = 1
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(
                                 color = ElectricBlueAccent.copy(alpha = 0.14f),
                                 shape = CircleShape,
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(46.dp)
                                     .clickable { launchStationNavigation(context, st) }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Navigation, contentDescription = "Navigate", tint = ElectricBlueAccent, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Navigation, contentDescription = "Navigate", tint = ElectricBlueAccent, modifier = Modifier.size(20.dp))
                                 }
                             }
                             Surface(
                                 color = EmeraldAccent.copy(alpha = 0.14f),
                                 shape = CircleShape,
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(46.dp)
                                     .clickable { onLogRefuelAtStation(st.id) }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.LocalGasStation, contentDescription = "Log Fill", tint = EmeraldAccent, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.LocalGasStation, contentDescription = "Log Fill", tint = EmeraldAccent, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }

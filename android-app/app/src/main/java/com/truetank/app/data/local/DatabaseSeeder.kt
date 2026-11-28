@@ -23,6 +23,7 @@ import com.truetank.app.domain.model.RefuelLog
 import com.truetank.app.domain.model.SyncStatus
 import com.truetank.app.domain.model.UserTier
 import com.truetank.app.domain.model.Vehicle
+import com.truetank.app.domain.model.VehicleStylePreset
 import com.truetank.app.domain.model.VehicleType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -281,6 +282,19 @@ class DatabaseSeeder @Inject constructor(
         }
 
         val vehicles = sampleRoot.vehicles.map { v ->
+            val vType = runCatching { VehicleType.valueOf(v.vehicleType) }.getOrDefault(VehicleType.CAR)
+            val style = when {
+                v.model.contains("Himalayan", ignoreCase = true) -> VehicleStylePreset.ADV_BIKE
+                v.model.contains("Classic", ignoreCase = true) || v.model.contains("Meteor", ignoreCase = true) -> VehicleStylePreset.CRUISER_BIKE
+                vType == VehicleType.BIKE -> VehicleStylePreset.SPORT_BIKE
+                else -> VehicleStylePreset.defaultFor(vType)
+            }
+            val paint = when {
+                v.model.contains("Himalayan", ignoreCase = true) -> 0xFF8C7A6BL
+                vType == VehicleType.BIKE -> 0xFF10B981L
+                vType == VehicleType.SUV -> 0xFFEA580CL
+                else -> 0xFF2563EBL
+            }
             Vehicle(
                 id = v.id,
                 userId = userId,
@@ -288,7 +302,7 @@ class DatabaseSeeder @Inject constructor(
                 make = v.make,
                 model = v.model,
                 year = v.year,
-                vehicleType = runCatching { VehicleType.valueOf(v.vehicleType) }.getOrDefault(VehicleType.CAR),
+                vehicleType = vType,
                 fuelTypes = v.fuelTypes,
                 tankCapacityLiters = v.tankCapacityLiters,
                 baselineCityKmpl = v.baselineCityKmpl,
@@ -296,7 +310,9 @@ class DatabaseSeeder @Inject constructor(
                 baselineMixedKmpl = v.baselineMixedKmpl,
                 isPrimary = v.isPrimary,
                 updatedAt = now,
-                syncStatus = SyncStatus.PENDING
+                syncStatus = SyncStatus.PENDING,
+                stylePreset = style,
+                paintColorHex = paint
             )
         }
 

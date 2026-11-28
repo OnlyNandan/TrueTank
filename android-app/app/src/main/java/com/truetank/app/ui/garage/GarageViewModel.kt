@@ -8,6 +8,7 @@ import com.truetank.app.domain.model.MaintenanceCategory
 import com.truetank.app.domain.model.MaintenanceExpense
 import com.truetank.app.domain.model.RefuelLog
 import com.truetank.app.domain.model.Vehicle
+import com.truetank.app.domain.model.VehicleStylePreset
 import com.truetank.app.domain.model.VehicleType
 import com.truetank.app.domain.repository.MaintenanceRepository
 import com.truetank.app.domain.repository.RefuelRepository
@@ -72,7 +73,9 @@ class GarageViewModel @Inject constructor(
         year: Int,
         type: VehicleType,
         fuelTypes: List<String>,
-        tankCapacity: Double
+        tankCapacity: Double,
+        stylePreset: VehicleStylePreset = VehicleStylePreset.defaultFor(type),
+        paintColorHex: Long = 0xFF10B981L
     ) {
         viewModelScope.launch {
             vehicleRepository.saveVehicle(
@@ -86,10 +89,29 @@ class GarageViewModel @Inject constructor(
                     vehicleType = type,
                     fuelTypes = fuelTypes,
                     tankCapacityLiters = tankCapacity,
-                    isPrimary = uiState.value.vehicles.isEmpty()
+                    isPrimary = uiState.value.vehicles.isEmpty(),
+                    stylePreset = stylePreset,
+                    paintColorHex = paintColorHex
                 )
             )
             statusMessage.value = "Added $name to Garage"
+        }
+    }
+
+    fun updateVehicleShowroom(
+        vehicleId: String,
+        stylePreset: VehicleStylePreset,
+        paintColorHex: Long
+    ) {
+        val current = uiState.value.vehicles.firstOrNull { it.id == vehicleId } ?: return
+        viewModelScope.launch {
+            vehicleRepository.saveVehicle(
+                current.copy(
+                    stylePreset = stylePreset,
+                    paintColorHex = paintColorHex,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
         }
     }
 
