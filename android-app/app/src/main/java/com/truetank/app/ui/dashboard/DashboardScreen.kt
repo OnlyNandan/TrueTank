@@ -442,6 +442,7 @@ fun DashboardScreen(
     if (showTripCalculator) {
         var distText by remember { mutableStateOf("300") }
         var mode by remember { mutableStateOf(DrivingMode.HIGHWAY) }
+        var riders by remember { mutableIntStateOf(1) }
         val dist = distText.toDoubleOrNull() ?: 0.0
         val kmpl = when (mode) {
             DrivingMode.CITY -> state.cityAvgKmpl
@@ -450,13 +451,23 @@ fun DashboardScreen(
         } ?: state.rollingBaselineKmpl ?: 18.0
         val litresNeeded = if (kmpl > 0) dist / kmpl else 0.0
         val estCost = litresNeeded * state.latestFuelRate
+        val perRiderCost = estCost / riders.coerceAtLeast(1)
 
         AlertDialog(
             onDismissRequest = { showTripCalculator = false },
             containerColor = colors.surface,
-            title = { Text("Trip Cost Estimator", color = colors.textPrimary) },
+            title = { Text("Trip & Ride Split Estimator", color = colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("100", "250", "500").forEach { preset ->
+                            FilterChip(
+                                selected = distText == preset,
+                                onClick = { distText = preset },
+                                label = { Text("${preset} km", fontSize = 11.sp) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = distText,
                         onValueChange = { distText = it },
@@ -469,11 +480,24 @@ fun DashboardScreen(
                             FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.name, fontSize = 11.sp) })
                         }
                     }
+                    Text("Split Cost (Riders)", color = colors.textSecondary, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1, 2, 3, 4, 6).forEach { count ->
+                            FilterChip(
+                                selected = riders == count,
+                                onClick = { riders = count },
+                                label = { Text("${count}x", fontSize = 11.sp) }
+                            )
+                        }
+                    }
                     Surface(color = colors.surfaceElevated, shape = RoundedCornerShape(12.dp)) {
                         Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Using ${"%.1f".format(kmpl)} km/L @ ₹${"%.2f".format(state.latestFuelRate)}/L", color = colors.textSecondary, fontSize = 11.sp)
                             Text("Fuel Needed: ${"%.1f".format(litresNeeded)} L", style = CockpitMonoStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ElectricBlueAccent))
-                            Text("Estimated Cost: ₹${"%.0f".format(estCost)}", style = CockpitMonoStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = EmeraldAccent))
+                            Text("Total Fuel: ₹${"%.0f".format(estCost)}", style = CockpitMonoStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = EmeraldAccent))
+                            if (riders > 1) {
+                                Text("Per Rider ($riders): ₹${"%.0f".format(perRiderCost)}", style = CockpitMonoStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AmberAccent))
+                            }
                         }
                     }
                 }

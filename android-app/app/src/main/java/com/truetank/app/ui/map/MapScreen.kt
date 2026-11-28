@@ -68,7 +68,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -144,6 +146,7 @@ fun MapScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = LocalTrueTankColors.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     remember { MapLibre.getInstance(context) }
@@ -540,6 +543,7 @@ fun MapScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         mapLibreMap?.let { map ->
                                             val cam = map.cameraPosition
                                             cam.target?.let { target ->
@@ -563,6 +567,7 @@ fun MapScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         mapLibreMap?.let { map ->
                                             val cam = map.cameraPosition
                                             cam.target?.let { target ->
@@ -751,22 +756,33 @@ fun MapScreen(
                                 }
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                FqiRing(score = st.fqiScore, size = 46.dp)
+                                FqiRing(score = st.fqiScore, size = 44.dp)
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(st.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        BrandBadge(brand = st.brand)
-                                        CocoBadge(status = st.cocoStatus)
-                                    }
+                                    val cocoTag = if (st.cocoStatus.isCoco) "COCO • " else ""
                                     Text(
-                                        text = "${"%.1f".format(distKm)} km • ${st.city}${st.highwayCode?.let { " • $it" } ?: ""}",
-                                        color = colors.textSecondary,
-                                        fontSize = 11.sp
+                                        text = "${st.brand.name} • $cocoTag${"%.1f".format(distKm)} km • ${st.city}${st.highwayCode?.let { " • $it" } ?: ""}",
+                                        style = CockpitMonoStyle.copy(fontSize = 11.sp, color = colors.textSecondary),
+                                        maxLines = 1
                                     )
+                                }
+                                Surface(
+                                    color = ElectricBlueAccent.copy(alpha = 0.14f),
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            launchStationNavigation(context, st)
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Navigation, contentDescription = "Navigate", tint = ElectricBlueAccent, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
@@ -871,14 +887,26 @@ private fun installStationLayers(style: Style, stations: List<Station>, isDark: 
                         get("pin_tier"),
                         literal("#10B981"),
                         stop("COCO_VERIFIED", "#10B981"),
-                        stop("COCO_SCRAPED", "#0A84FF"),
+                        stop("COCO_SCRAPED", "#10B981"),
+                        stop("LOW_FQI", "#FF453A"),
                         stop("HIGH_FQI", "#10B981"),
-                        stop("AVG_FQI", "#FF9F0A"),
-                        stop("LOW_FQI", "#FF453A")
+                        stop("AVG_FQI", "#38BDF8")
                     )
                 ),
-                circleOpacity(0.22f),
-                circleRadius(18f)
+                circleOpacity(
+                    match(
+                        get("is_coco"),
+                        literal(0.18f),
+                        stop("1", 0.34f)
+                    )
+                ),
+                circleRadius(
+                    match(
+                        get("is_coco"),
+                        literal(14f),
+                        stop("1", 18.5f)
+                    )
+                )
             ).withFilter(not(has("point_count")))
         )
     }
@@ -888,18 +916,38 @@ private fun installStationLayers(style: Style, stations: List<Station>, isDark: 
             CircleLayer(LAYER_STATION_PINS, SOURCE_STATIONS).withProperties(
                 circleColor(
                     match(
-                        get("pin_tier"),
-                        literal("#10B981"),
-                        stop("COCO_VERIFIED", "#10B981"),
-                        stop("COCO_SCRAPED", "#0A84FF"),
-                        stop("HIGH_FQI", "#10B981"),
-                        stop("AVG_FQI", "#FF9F0A"),
-                        stop("LOW_FQI", "#FF453A")
+                        get("brand"),
+                        literal("#94A3B8"),
+                        stop("IOCL", "#F97316"),
+                        stop("BPCL", "#0A84FF"),
+                        stop("HPCL", "#EF4444"),
+                        stop("SHELL", "#FACC15"),
+                        stop("JIO_BP", "#14B8A6"),
+                        stop("NAYARA", "#8B5CF6"),
+                        stop("OTHER", "#64748B")
                     )
                 ),
-                circleRadius(10f),
-                circleStrokeColor(AndroidColor.WHITE),
-                circleStrokeWidth(2f)
+                circleRadius(
+                    match(
+                        get("is_coco"),
+                        literal(8.5f),
+                        stop("1", 10.5f)
+                    )
+                ),
+                circleStrokeColor(
+                    match(
+                        get("is_coco"),
+                        literal("#FFFFFF"),
+                        stop("1", "#10B981")
+                    )
+                ),
+                circleStrokeWidth(
+                    match(
+                        get("is_coco"),
+                        literal(1.6f),
+                        stop("1", 2.4f)
+                    )
+                )
             ).withFilter(not(has("point_count")))
         )
     }
@@ -927,10 +975,13 @@ private fun buildFeatureCollection(stations: List<Station>): FeatureCollection {
             st.fqiScore >= 80 -> "HIGH_FQI"
             else -> "AVG_FQI"
         }
+        val cocoPrefix = if (st.cocoStatus.isCoco) "COCO " else ""
         Feature.fromGeometry(Point.fromLngLat(st.lng, st.lat)).apply {
             addStringProperty("id", st.id)
             addStringProperty("pin_tier", pinTier)
-            addStringProperty("label", "${st.brand.name} • ${st.fqiScore}")
+            addStringProperty("brand", st.brand.name)
+            addStringProperty("is_coco", if (st.cocoStatus.isCoco) "1" else "0")
+            addStringProperty("label", "$cocoPrefix${st.brand.name} • ${st.fqiScore}")
         }
     }
     return FeatureCollection.fromFeatures(features)

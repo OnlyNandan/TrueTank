@@ -17,6 +17,14 @@ class OnboardingPreferences @Inject constructor(
     private val _completed = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     val completed: StateFlow<Boolean> = _completed.asStateFlow()
 
+    private val _isDarkTheme = MutableStateFlow(prefs.getBoolean(KEY_DARK_THEME, true))
+    val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
+
+    fun setDarkTheme(dark: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
+        _isDarkTheme.value = dark
+    }
+
     fun markCompleted() {
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
         _completed.value = true
@@ -36,6 +44,7 @@ class OnboardingPreferences @Inject constructor(
     companion object {
         private const val KEY_ONBOARDING_DONE = "onboarding_completed"
         private const val KEY_SEED_VERSION = "seed_version"
+        private const val KEY_DARK_THEME = "dark_theme_enabled"
     }
 }
 

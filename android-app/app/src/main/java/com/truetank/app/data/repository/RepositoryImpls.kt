@@ -498,6 +498,20 @@ class CommunityRepositoryImpl @Inject constructor(
         enqueueDeltaSync(context)
     }
 
+    override suspend fun updateDisplayName(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        val user = db.userDao().getPrimaryUser() ?: return
+        db.userDao().upsert(
+            user.copy(
+                displayName = cleaned,
+                updatedAt = System.currentTimeMillis(),
+                syncStatus = SyncStatus.PENDING
+            )
+        )
+        enqueueDeltaSync(context)
+    }
+
     override suspend fun rebindLocalUserId(authUserId: String) {
         val current = db.userDao().getPrimaryUser() ?: return
         db.userDao().rebindLocalUserId(current.id, authUserId)

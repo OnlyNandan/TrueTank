@@ -21,6 +21,8 @@ data class CommunityUiState(
     val user: UserProfile? = null,
     val recentVerifications: List<StationVerification> = emptyList(),
     val pendingSyncCount: Int = 0,
+    val totalLogsCount: Int = 0,
+    val trackedDistanceKm: Double = 0.0,
     val isSupabaseConfigured: Boolean = SupabaseConfig.isConfigured,
     val isDarkTheme: Boolean = true,
     val distanceUnit: String = "KM"
@@ -33,20 +35,22 @@ class CommunityViewModel @Inject constructor(
     private val onboardingPreferences: OnboardingPreferences
 ) : ViewModel() {
 
-    private val isDarkTheme = MutableStateFlow(true)
     private val distanceUnit = MutableStateFlow("KM")
 
     val uiState: StateFlow<CommunityUiState> = combine(
         communityRepository.observeUserProfile(),
         communityRepository.observeRecentVerifications(),
         refuelRepository.observePendingSyncCount(),
-        isDarkTheme,
-        distanceUnit
-    ) { user, verifications, pendingCount, dark, unit ->
+        refuelRepository.observeActiveLogs(),
+        combine(onboardingPreferences.isDarkTheme, distanceUnit, ::Pair)
+    ) { user, verifications, pendingCount, logs, (dark, unit) ->
+        val trackedKm = logs.sumOf { (it.distanceDriven ?: 0.0).coerceAtLeast(0.0) }
         CommunityUiState(
             user = user,
             recentVerifications = verifications,
             pendingSyncCount = pendingCount,
+            totalLogsCount = logs.size,
+            trackedDistanceKm = trackedKm,
             isSupabaseConfigured = SupabaseConfig.isConfigured,
             isDarkTheme = dark,
             distanceUnit = unit
@@ -54,11 +58,19 @@ class CommunityViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CommunityUiState())
 
     fun toggleTheme(dark: Boolean) {
-        isDarkTheme.value = dark
+        onboardingPreferences.setDarkTheme(dark)
     }
 
     fun setDistanceUnit(unit: String) {
         distanceUnit.value = unit
+    }
+
+    fun updateDisplayName(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            communityRepository.updateDisplayName(trimmed)
+        }
     }
 
     fun triggerSync() {

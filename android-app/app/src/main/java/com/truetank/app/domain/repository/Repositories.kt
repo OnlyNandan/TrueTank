@@ -75,6 +75,7 @@ interface CommunityRepository {
     fun observeRecentVerifications(): Flow<List<StationVerification>>
 
     suspend fun awardXp(points: Int)
+    suspend fun updateDisplayName(name: String)
     suspend fun rebindLocalUserId(authUserId: String)
     suspend fun triggerImmediateSync()
 }

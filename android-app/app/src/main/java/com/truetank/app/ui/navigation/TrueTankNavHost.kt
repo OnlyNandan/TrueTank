@@ -1,5 +1,8 @@
 package com.truetank.app.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,8 +85,10 @@ fun TrueTankAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: TrueTankRoute.Map.route
     var preselectedStationId by remember { mutableStateOf<String?>(null) }
+    val haptic = LocalHapticFeedback.current
 
     fun navigateTo(route: String) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -182,6 +189,8 @@ fun TrueTankAppShell(
         NavHost(
             navController = navController,
             startDestination = TrueTankRoute.Map.route,
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(150)) },
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(TrueTankRoute.Map.route) {
