@@ -1,0 +1,5 @@
+# Copy to local.properties and set your Android SDK path and optional Supabase credentials
+sdk.dir=/path/to/Android/sdk
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your-supabase-anon-key
+

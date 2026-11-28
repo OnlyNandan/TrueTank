@@ -1,0 +1,112 @@
+{
+  "version": 0.6,
+  "elements": [
+    {
+      "type": "node",
+      "id": 910001001,
+      "lat": 13.035821,
+      "lon": 77.597042,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "IndianOil",
+        "name": "IndianOil COCO Hebbal",
+        "addr:street": "Outer Ring Road Hebbal",
+        "addr:city": "Bengaluru"
+      }
+    },
+    {
+      "type": "node",
+      "id": 910001002,
+      "lat": 12.934482,
+      "lon": 77.624510,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "IndianOil",
+        "name": "IOCL COCO Koramangala 80ft",
+        "addr:street": "80 Feet Road Koramangala",
+        "addr:city": "Bengaluru"
+      }
+    },
+    {
+      "type": "node",
+      "id": 910001003,
+      "lat": 12.796120,
+      "lon": 77.386540,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "IndianOil",
+        "name": "IOCL Bidadi Expressway COCO",
+        "addr:street": "NH-275 Mysuru Expressway Bidadi",
+        "addr:city": "Ramanagara"
+      }
+    },
+    {
+      "type": "node",
+      "id": 910001004,
+      "lat": 12.978415,
+      "lon": 77.640830,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "Bharat Petroleum",
+        "name": "BPCL COCO Indiranagar 100ft",
+        "addr:street": "100 Feet Road Indiranagar",
+        "addr:city": "Bengaluru"
+      }
+    },
+    {
+      "type": "node",
+      "id": 910001005,
+      "lat": 12.845210,
+      "lon": 77.660180,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "Bharat Petroleum",
+        "name": "BPCL COCO Electronic City",
+        "addr:street": "Hosur Road Electronic City Phase 1",
+        "addr:city": "Bengaluru"
+      }
+    },
+    {
+      "type": "way",
+      "id": 910001006,
+      "center": {
+        "lat": 12.522410,
+        "lon": 76.901230
+      },
+      "tags": {
+        "amenity": "fuel",
+        "brand": "Bharat Petroleum",
+        "name": "BPCL Mandya Bypass COCO",
+        "addr:street": "NH-275 Mandya Bypass",
+        "addr:city": "Mandya"
+      }
+    },
+    {
+      "type": "node",
+      "id": 910001007,
+      "lat": 12.925512,
+      "lon": 77.584420,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "Hindustan Petroleum",
+        "name": "HPCL COCO Jayanagar 4th Block",
+        "addr:street": "11th Main Road Jayanagar",
+        "addr:city": "Bengaluru"
+      }
+    },
+    {
+      "type": "node",
+      "id": 910001008,
+      "lat": 12.969810,
+      "lon": 77.749950,
+      "tags": {
+        "amenity": "fuel",
+        "brand": "Hindustan Petroleum",
+        "name": "HPCL COCO Whitefield ITPL",
+        "addr:street": "ITPL Main Road Whitefield",
+        "addr:city": "Bengaluru"
+      }
+    }
+  ]
+}
+
