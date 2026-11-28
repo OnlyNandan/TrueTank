@@ -8,6 +8,8 @@ import com.truetank.app.data.local.entity.MaintenanceExpenseEntity
 import com.truetank.app.data.local.entity.StationEntity
 import com.truetank.app.data.local.entity.StationPriceEntity
 import com.truetank.app.data.local.entity.UserEntity
+import com.truetank.app.data.local.entity.VehicleEntity
+import com.truetank.app.data.location.LocationService
 import com.truetank.app.data.mapper.AmenitiesDto
 import com.truetank.app.data.mapper.toDomain
 import com.truetank.app.data.mapper.toEntity
@@ -140,7 +142,8 @@ private data class SeedExpenseDto(
 class DatabaseSeeder @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: TrueTankDatabase,
-    private val mileageEngine: MileageEngine
+    private val mileageEngine: MileageEngine,
+    private val onboardingPreferences: OnboardingPreferences
 ) {
     private val gson = Gson()
     private val mutex = Mutex()
@@ -155,13 +158,15 @@ class DatabaseSeeder @Inject constructor(
             withContext(Dispatchers.IO) {
                 val existingStations = database.stationDao().count()
                 if (existingStations > 0) {
-                    if (existingStations < 200) {
+                    if (onboardingPreferences.getSeedVersion() < 3) {
                         mergeMissingSeedStationsFromAssets()
+                        onboardingPreferences.setSeedVersion(3)
                     }
                     _isSeeded.value = true
                     return@withContext
                 }
                 seedFromAssets()
+                onboardingPreferences.setSeedVersion(3)
                 _isSeeded.value = true
             }
         }
@@ -181,13 +186,19 @@ class DatabaseSeeder @Inject constructor(
 
         for (dto in stationRoot.stations) {
             if (dto.id in existingIds) continue
+            val brand = runCatching { FuelBrand.valueOf(dto.brand) }.getOrDefault(FuelBrand.OTHER)
+            val tooClose = existing.any { ex ->
+                val d = LocationService.distanceMeters(dto.lat, dto.lng, ex.lat, ex.lng)
+                d < 28.0 || ((brand == ex.brand || brand == FuelBrand.OTHER || ex.brand == FuelBrand.OTHER) && d < 75.0)
+            }
+            if (tooClose) continue
             val scrapedMillis = dto.cocoScrapedAt?.let {
                 runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
             }
             newStations += StationEntity(
                 id = dto.id,
                 name = dto.name,
-                brand = runCatching { FuelBrand.valueOf(dto.brand) }.getOrDefault(FuelBrand.OTHER),
+                brand = brand,
                 cocoStatus = runCatching { CocoStatus.valueOf(dto.cocoStatus) }.getOrDefault(CocoStatus.DEALER),
                 cocoCategory = runCatching { CocoCategory.valueOf(dto.cocoCategory) }.getOrDefault(CocoCategory.NONE),
                 cocoSourceUrl = dto.cocoSourceUrl,

@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.truetank.app.data.local.LocalIndiaStationIndex
 import com.truetank.app.data.local.TrueTankDatabase
 import com.truetank.app.data.local.entity.StationPriceEntity
 import com.truetank.app.data.local.entity.StationVerificationEntity
@@ -36,6 +37,8 @@ import com.truetank.app.domain.repository.StationRepository
 import com.truetank.app.domain.repository.VehicleRepository
 import com.truetank.app.worker.SyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -65,7 +68,8 @@ class StationRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: TrueTankDatabase,
     private val fqiEngine: FqiEngine,
-    private val overpassFetcher: OverpassStationFetcher
+    private val overpassFetcher: OverpassStationFetcher,
+    private val localIndiaStationIndex: LocalIndiaStationIndex
 ) : StationRepository {
 
     override fun observeAllStations(): Flow<List<Station>> =
@@ -287,18 +291,36 @@ class StationRepositoryImpl @Inject constructor(
         }
         if (!force && nearbyCount >= 30) return 0
 
-        val fetched = overpassFetcher.fetchNearbyStations(lat, lng)
-        if (fetched.isEmpty()) return 0
+        val candidates = coroutineScope {
+            val localDeferred = async { localIndiaStationIndex.queryNearbyStations(lat, lng, radiusMeters = 22_000.0) }
+            val remoteDeferred = async { overpassFetcher.fetchNearbyStations(lat, lng) }
+            // Official OMC outlets take priority over generic OSM pins when deduplicating
+            localDeferred.await() + remoteDeferred.await()
+        }
+        if (candidates.isEmpty()) return 0
 
-        val existingIds = existing.map { it.id }.toSet()
-        val newStations = fetched.filter { candidate ->
-            candidate.id !in existingIds &&
-                existing.none { ex -> LocationService.distanceMeters(candidate.lat, candidate.lng, ex.lat, ex.lng) < 50.0 }
+        val accepted = mutableListOf<Station>()
+        val existingIds = existing.map { it.id }.toMutableSet()
+
+        for (candidate in candidates) {
+            if (!existingIds.add(candidate.id)) continue
+            val dupInDb = existing.any { ex ->
+                val d = LocationService.distanceMeters(candidate.lat, candidate.lng, ex.lat, ex.lng)
+                d < 28.0 || ((candidate.brand == ex.brand || candidate.brand == com.truetank.app.domain.model.FuelBrand.OTHER || ex.brand == com.truetank.app.domain.model.FuelBrand.OTHER) && d < 75.0)
+            }
+            if (dupInDb) continue
+            val dupInBatch = accepted.any { ex ->
+                val d = LocationService.distanceMeters(candidate.lat, candidate.lng, ex.lat, ex.lng)
+                d < 28.0 || ((candidate.brand == ex.brand || candidate.brand == com.truetank.app.domain.model.FuelBrand.OTHER || ex.brand == com.truetank.app.domain.model.FuelBrand.OTHER) && d < 75.0)
+            }
+            if (dupInBatch) continue
+            accepted += candidate
         }
-        if (newStations.isNotEmpty()) {
-            db.stationDao().upsertAll(newStations.map { it.toEntity() })
+
+        if (accepted.isNotEmpty()) {
+            db.stationDao().upsertAll(accepted.map { it.toEntity() })
         }
-        return newStations.size
+        return accepted.size
     }
 }
 

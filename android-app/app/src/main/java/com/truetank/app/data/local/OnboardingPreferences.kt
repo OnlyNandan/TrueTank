@@ -27,8 +27,15 @@ class OnboardingPreferences @Inject constructor(
         _completed.value = false
     }
 
+    fun getSeedVersion(): Int = prefs.getInt(KEY_SEED_VERSION, 0)
+
+    fun setSeedVersion(version: Int) {
+        prefs.edit().putInt(KEY_SEED_VERSION, version).apply()
+    }
+
     companion object {
         private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+        private const val KEY_SEED_VERSION = "seed_version"
     }
 }
 
