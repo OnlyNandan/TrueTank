@@ -6,6 +6,7 @@ import com.truetank.app.data.location.LocationService
 import com.truetank.app.domain.engine.AnomalyEngine
 import com.truetank.app.domain.model.DrivingMode
 import com.truetank.app.domain.model.FillType
+import com.truetank.app.domain.model.FuelBrand
 import com.truetank.app.domain.model.RefuelLog
 import com.truetank.app.domain.model.Station
 import com.truetank.app.domain.model.Vehicle
@@ -37,6 +38,7 @@ enum class TriadField { VOLUME, RATE, TOTAL }
 data class QuickScanUiState(
     val mode: ScanMode = ScanMode.RECEIPT,
     val torchEnabled: Boolean = false,
+    val hasLocationPermission: Boolean = false,
     val vehicles: List<Vehicle> = emptyList(),
     val selectedVehicleId: String? = null,
     val lastVehicleOdometer: Double? = null,
@@ -86,7 +88,9 @@ class QuickScanViewModel @Inject constructor(
     private val anomalyEngine: AnomalyEngine
 ) : ViewModel() {
 
-    private val internalState = MutableStateFlow(QuickScanUiState())
+    private val internalState = MutableStateFlow(
+        QuickScanUiState(hasLocationPermission = locationService.hasLocationPermission())
+    )
     private val editedOrder = mutableListOf<TriadField>()
 
     val uiState: StateFlow<QuickScanUiState> = combine(
@@ -104,17 +108,32 @@ class QuickScanViewModel @Inject constructor(
             .maxByOrNull { it.odometer }
             ?.odometer
 
+        val defaultGrade = if (state.selectedVehicleId == null && state.draft.fuelGrade == null) {
+            vehicles.firstOrNull { it.id == selectedVehicleId }?.fuelTypes?.firstOrNull()?.uppercase()
+                ?: state.fuelGrade
+        } else {
+            state.fuelGrade
+        }
+
         state.copy(
             vehicles = vehicles,
             selectedVehicleId = selectedVehicleId,
             lastVehicleOdometer = lastFullOdo,
             stations = stations,
-            selectedStation = selectedStation
+            selectedStation = selectedStation,
+            fuelGrade = defaultGrade
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), QuickScanUiState())
 
     init {
         refreshNearestStation()
+    }
+
+    fun onLocationPermissionUpdated(granted: Boolean) {
+        internalState.update { it.copy(hasLocationPermission = granted || locationService.hasLocationPermission()) }
+        if (granted || locationService.hasLocationPermission()) {
+            refreshNearestStation()
+        }
     }
 
     fun setMode(mode: ScanMode) {
@@ -153,7 +172,7 @@ class QuickScanViewModel @Inject constructor(
         selectStation(match)
     }
 
-    fun pinNewStationAtCurrentGps(name: String, brand: com.truetank.app.domain.model.FuelBrand) {
+    fun pinNewStationAtCurrentGps(name: String, brand: FuelBrand) {
         if (name.isBlank()) return
         viewModelScope.launch {
             val coords = locationService.getCurrentCoordinates()
@@ -176,7 +195,11 @@ class QuickScanViewModel @Inject constructor(
 
     fun refreshNearestStation() {
         viewModelScope.launch {
+            val perm = locationService.hasLocationPermission()
             val coords = locationService.getCurrentCoordinates()
+            if (coords.isLiveGps) {
+                stationRepository.discoverNearbyStations(coords.lat, coords.lng, force = false)
+            }
             val stations = uiState.value.stations
             if (stations.isEmpty()) return@launch
             val nearest = stations.minByOrNull {
@@ -185,6 +208,7 @@ class QuickScanViewModel @Inject constructor(
             val dist = LocationService.distanceMeters(coords.lat, coords.lng, nearest.lat, nearest.lng)
             internalState.update {
                 it.copy(
+                    hasLocationPermission = perm,
                     selectedStation = nearest,
                     nearestStationDistanceMeters = dist,
                     gpsVerified = coords.isLiveGps && dist <= 200.0
@@ -193,10 +217,6 @@ class QuickScanViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Feeds a realistic Indian thermal receipt or pump LCD snapshot through the real
-     * spatial OCR parser so anyone testing on an emulator can verify multi-snap draft merging.
-     */
     fun runSampleOcr(sampleType: ScanMode) {
         setMode(sampleType)
         val lines = when (sampleType) {
@@ -211,9 +231,7 @@ class QuickScanViewModel @Inject constructor(
                 OcrTextLine("TOTAL AMOUNT", 20f, 146f, 170f, 166f),
                 OcrTextLine("1,450.00", 210f, 147f, 320f, 167f)
             )
-            ScanMode.PUMP_METER -> listOf(
-                OcrTextLine("DENSITY 747.6 KG/M3", 20f, 24f, 290f, 48f)
-            )
+            ScanMode.PUMP_METER -> listOf(OcrTextLine("DENSITY 747.6 KG/M3", 20f, 24f, 290f, 48f))
             ScanMode.ODOMETER -> {
                 val nextOdo = ((uiState.value.lastVehicleOdometer ?: 45000.0) + 492.0).toInt()
                 listOf(
@@ -304,15 +322,9 @@ class QuickScanViewModel @Inject constructor(
             if (editedOrder.size == 2) {
                 val target = TriadField.entries.first { it !in editedOrder }
                 when (target) {
-                    TriadField.TOTAL -> if (v != null && r != null && v > 0 && r > 0) {
-                        tText = formatDecimal(v * r)
-                    }
-                    TriadField.VOLUME -> if (t != null && r != null && r > 0) {
-                        vText = formatDecimal(t / r)
-                    }
-                    TriadField.RATE -> if (t != null && v != null && v > 0) {
-                        rText = formatDecimal(t / v)
-                    }
+                    TriadField.TOTAL -> if (v != null && r != null && v > 0 && r > 0) tText = formatDecimal(v * r)
+                    TriadField.VOLUME -> if (t != null && r != null && r > 0) vText = formatDecimal(t / r)
+                    TriadField.RATE -> if (t != null && v != null && v > 0) rText = formatDecimal(t / v)
                 }
             }
             curr.copy(volumeText = vText, rateText = rText, totalText = tText, errorMessage = null)
@@ -373,9 +385,7 @@ class QuickScanViewModel @Inject constructor(
         val total = state.totalText.replace(",", "").toDoubleOrNull()
 
         if (odometer == null || odometer <= 0.0 || volume == null || volume <= 0.0 || rate == null || rate <= 0.0) {
-            internalState.update {
-                it.copy(errorMessage = "Enter valid Odometer, Litres, and Rate/L to save.")
-            }
+            internalState.update { it.copy(errorMessage = "Enter valid Odometer, Litres, and Rate/L to save.") }
             return
         }
         val resolvedTotal = total ?: (round(volume * rate * 100.0) / 100.0)
@@ -422,7 +432,7 @@ class QuickScanViewModel @Inject constructor(
                     notes = "",
                     missedPrevious = false,
                     localReceiptUri = null,
-                    savedFeedback = "Log saved ($mileageStr)",
+                    savedFeedback = "Saved ($mileageStr)",
                     anomalyDiagnosis = diagnosis,
                     errorMessage = null
                 )

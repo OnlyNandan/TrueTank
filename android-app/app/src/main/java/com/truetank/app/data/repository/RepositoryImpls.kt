@@ -14,6 +14,7 @@ import com.truetank.app.data.location.LocationService
 import com.truetank.app.data.mapper.toDomain
 import com.truetank.app.data.mapper.toEntity
 import com.truetank.app.data.mapper.toJson
+import com.truetank.app.data.remote.OverpassStationFetcher
 import com.truetank.app.domain.engine.FqiEngine
 import com.truetank.app.domain.engine.MileageEngine
 import com.truetank.app.domain.model.CocoStatus
@@ -63,7 +64,8 @@ private fun enqueueDeltaSync(context: Context) {
 class StationRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: TrueTankDatabase,
-    private val fqiEngine: FqiEngine
+    private val fqiEngine: FqiEngine,
+    private val overpassFetcher: OverpassStationFetcher
 ) : StationRepository {
 
     override fun observeAllStations(): Flow<List<Station>> =
@@ -276,6 +278,27 @@ class StationRepositoryImpl @Inject constructor(
         db.userDao().getPrimaryUser()?.let { db.userDao().addXp(it.id, 15, now) }
         enqueueDeltaSync(context)
         return station
+    }
+
+    override suspend fun discoverNearbyStations(lat: Double, lng: Double, force: Boolean): Int {
+        val existing = db.stationDao().getAll()
+        val nearbyCount = existing.count {
+            LocationService.distanceMeters(lat, lng, it.lat, it.lng) <= 12_000.0
+        }
+        if (!force && nearbyCount >= 3) return 0
+
+        val fetched = overpassFetcher.fetchNearbyStations(lat, lng)
+        if (fetched.isEmpty()) return 0
+
+        val existingIds = existing.map { it.id }.toSet()
+        val newStations = fetched.filter { candidate ->
+            candidate.id !in existingIds &&
+                existing.none { ex -> LocationService.distanceMeters(candidate.lat, candidate.lng, ex.lat, ex.lng) < 80.0 }
+        }
+        if (newStations.isNotEmpty()) {
+            db.stationDao().upsertAll(newStations.map { it.toEntity() })
+        }
+        return newStations.size
     }
 }
 

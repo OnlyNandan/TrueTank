@@ -24,15 +24,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class MapFilterChip(val label: String) {
-    ALL_COCO("All COCO"),
-    VERIFIED_COCO("Verified COCO"),
-    TOP_QUALITY("Top Quality (80+)"),
-    CHEAPEST_NEARBY("Cheapest Nearby"),
+    ALL_COCO("COCO"),
+    VERIFIED_COCO("Verified"),
+    TOP_QUALITY("FQI 80+"),
+    CHEAPEST_NEARBY("Cheapest"),
     DIESEL_STATIONS("Diesel"),
-    HIGH_OCTANE("XP95 / High-Octane"),
-    CLEAN_WASHROOMS("Clean Washrooms"),
+    HIGH_OCTANE("XP95+"),
+    CLEAN_WASHROOMS("Washroom"),
     OPEN_24X7("24/7"),
-    AIR_NITROGEN("Air / Nitrogen"),
+    AIR_NITROGEN("Air/N₂"),
     CNG("CNG")
 }
 
@@ -45,8 +45,10 @@ enum class HighwayCorridor(val code: String?, val label: String, val centerLat: 
 
 data class MapUiState(
     val isReady: Boolean = false,
+    val hasLocationPermission: Boolean = false,
     val allStations: List<Station> = emptyList(),
     val filteredStations: List<Station> = emptyList(),
+    val nearestStation: Station? = null,
     val latestPrices: Map<String, List<StationPrice>> = emptyMap(),
     val selectedFilters: Set<MapFilterChip> = emptySet(),
     val selectedCorridor: HighwayCorridor = HighwayCorridor.ALL,
@@ -54,6 +56,7 @@ data class MapUiState(
     val selectedStation: Station? = null,
     val selectedStationVerifications: List<StationVerification> = emptyList(),
     val userCoords: Coordinates = Coordinates(12.9716, 77.5946, isLiveGps = false),
+    val isDiscoveringPumps: Boolean = false,
     val actionMessage: String? = null,
     val actionError: String? = null,
     val showPitstopSheet: Boolean = false
@@ -72,12 +75,15 @@ class MapViewModel @Inject constructor(
     private val searchQuery = MutableStateFlow("")
     private val selectedStationId = MutableStateFlow<String?>(null)
     private val userCoords = MutableStateFlow(Coordinates(12.9716, 77.5946, isLiveGps = false))
+    private val hasPerm = MutableStateFlow(locationService.hasLocationPermission())
+    private val isDiscovering = MutableStateFlow(false)
     private val bannerState = MutableStateFlow<Pair<String?, String?>>(null to null)
     private val showPitstopSheet = MutableStateFlow(false)
     private val selectedVerifications = MutableStateFlow<List<StationVerification>>(emptyList())
 
     val uiState: StateFlow<MapUiState> = combine(
         databaseSeeder.isSeeded,
+        hasPerm,
         stationRepository.observeAllStations(),
         stationRepository.observeAllLatestPrices(),
         selectedFilters,
@@ -85,35 +91,43 @@ class MapViewModel @Inject constructor(
         searchQuery,
         selectedStationId,
         userCoords,
+        isDiscovering,
         bannerState,
         showPitstopSheet,
         selectedVerifications
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val ready = values[0] as Boolean
+        val perm = values[1] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val stations = values[1] as List<Station>
+        val stations = values[2] as List<Station>
         @Suppress("UNCHECKED_CAST")
-        val prices = values[2] as Map<String, List<StationPrice>>
+        val prices = values[3] as Map<String, List<StationPrice>>
         @Suppress("UNCHECKED_CAST")
-        val filters = values[3] as Set<MapFilterChip>
-        val corridor = values[4] as HighwayCorridor
-        val query = values[5] as String
-        val selId = values[6] as String?
-        val coords = values[7] as Coordinates
+        val filters = values[4] as Set<MapFilterChip>
+        val corridor = values[5] as HighwayCorridor
+        val query = values[6] as String
+        val selId = values[7] as String?
+        val coords = values[8] as Coordinates
+        val discovering = values[9] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val banner = values[8] as Pair<String?, String?>
-        val pitstopOpen = values[9] as Boolean
+        val banner = values[10] as Pair<String?, String?>
+        val pitstopOpen = values[11] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val verifs = values[10] as List<StationVerification>
+        val verifs = values[12] as List<StationVerification>
 
         val filtered = applyFilters(stations, prices, filters, corridor, query, coords)
         val selected = selId?.let { id -> stations.firstOrNull { it.id == id } }
+        val nearest = filtered.minByOrNull {
+            LocationService.distanceMeters(coords.lat, coords.lng, it.lat, it.lng)
+        }
 
         MapUiState(
             isReady = ready,
+            hasLocationPermission = perm,
             allStations = stations,
             filteredStations = filtered,
+            nearestStation = nearest,
             latestPrices = prices,
             selectedFilters = filters,
             selectedCorridor = corridor,
@@ -121,6 +135,7 @@ class MapViewModel @Inject constructor(
             selectedStation = selected,
             selectedStationVerifications = verifs,
             userCoords = coords,
+            isDiscoveringPumps = discovering,
             actionMessage = banner.first,
             actionError = banner.second,
             showPitstopSheet = pitstopOpen
@@ -128,12 +143,50 @@ class MapViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MapUiState())
 
     init {
-        refreshUserLocation()
+        if (locationService.hasLocationPermission()) {
+            startLocationTracking()
+        }
     }
 
-    fun refreshUserLocation() {
+    fun onLocationPermissionResult(granted: Boolean) {
+        hasPerm.value = granted || locationService.hasLocationPermission()
+        if (hasPerm.value) {
+            startLocationTracking()
+        }
+    }
+
+    private fun startLocationTracking() {
         viewModelScope.launch {
-            userCoords.value = locationService.getCurrentCoordinates()
+            val initial = locationService.getCurrentCoordinates()
+            userCoords.value = initial
+            if (initial.isLiveGps) {
+                discoverAround(initial.lat, initial.lng, force = false)
+            }
+            locationService.observeLocationUpdates().collect { coords ->
+                userCoords.value = coords
+            }
+        }
+    }
+
+    fun refreshUserLocationAndPumps(forceDiscovery: Boolean = true) {
+        hasPerm.value = locationService.hasLocationPermission()
+        viewModelScope.launch {
+            val coords = locationService.getCurrentCoordinates()
+            userCoords.value = coords
+            if (coords.isLiveGps) {
+                discoverAround(coords.lat, coords.lng, force = forceDiscovery)
+            }
+        }
+    }
+
+    fun discoverAround(lat: Double, lng: Double, force: Boolean) {
+        viewModelScope.launch {
+            isDiscovering.value = true
+            val added = stationRepository.discoverNearbyStations(lat, lng, force = force)
+            isDiscovering.value = false
+            if (force && added > 0) {
+                bannerState.value = "Discovered $added fuel pump(s) near you" to null
+            }
         }
     }
 
@@ -179,7 +232,7 @@ class MapViewModel @Inject constructor(
     fun reportFuelPrice(stationId: String, grade: String, price: Double) {
         viewModelScope.launch {
             stationRepository.reportFuelPrice(stationId, grade, price)
-            bannerState.value = "Updated $grade price to ₹${"%.2f".format(price)} (+10 XP)" to null
+            bannerState.value = "Updated $grade price to ₹${"%.2f".format(price)}" to null
         }
     }
 
@@ -217,8 +270,7 @@ class MapViewModel @Inject constructor(
                 gpsLng = coords.lng,
                 payloadJson = payload
             )
-            val msg = check?.message ?: "Density check logged (+25 XP)"
-            bannerState.value = msg to null
+            bannerState.value = (check?.message ?: "Density check logged (+25 XP)") to null
         }
     }
 
@@ -313,16 +365,17 @@ class MapViewModel @Inject constructor(
                 )
             }
             corridor != HighwayCorridor.ALL -> {
-                // Highway Pitstop ranking: COCO first, clean washroom, highest FQI
                 list.sortedWith(
                     compareByDescending<Station> { it.cocoStatus.isCoco }
                         .thenByDescending { it.amenities.cleanWashroom }
                         .thenByDescending { it.fqiScore }
                 )
             }
+            coords.isLiveGps -> {
+                list.sortedBy { LocationService.distanceMeters(coords.lat, coords.lng, it.lat, it.lng) }
+            }
             else -> list.sortedByDescending { it.fqiScore }
         }
         return list
     }
 }
-

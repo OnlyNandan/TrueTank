@@ -37,6 +37,7 @@ interface StationRepository {
         lat: Double,
         lng: Double
     ): Station
+    suspend fun discoverNearbyStations(lat: Double, lng: Double, force: Boolean = false): Int
 }
 
 interface RefuelRepository {

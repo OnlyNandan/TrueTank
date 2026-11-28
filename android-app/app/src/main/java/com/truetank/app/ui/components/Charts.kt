@@ -1,6 +1,5 @@
 package com.truetank.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +37,6 @@ import com.truetank.app.ui.theme.CrimsonAccent
 import com.truetank.app.ui.theme.ElectricBlueAccent
 import com.truetank.app.ui.theme.EmeraldAccent
 import com.truetank.app.ui.theme.LocalTrueTankColors
-import kotlin.math.abs
 
 data class LineChartPoint(
     val label: String,
@@ -65,25 +63,23 @@ fun MileageTrendChart(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("MILEAGE TREND (TAP NODES)", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Efficiency Trend", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 baselineKmpl?.let {
                     Text(
-                        text = "Baseline ${"%.1f".format(it)} km/L",
-                        style = CockpitMonoStyle.copy(fontSize = 11.sp, color = ElectricBlueAccent)
+                        text = "Avg ${"%.1f".format(it)} km/L",
+                        style = CockpitMonoStyle.copy(fontSize = 12.sp, color = ElectricBlueAccent)
                     )
                 }
             }
 
             if (points.size < 2) {
-                Text("Need at least 2 full-tank logs to chart mileage trend.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("Log at least 2 full tanks to view your mileage curve.", color = colors.textSecondary, fontSize = 13.sp)
             } else {
-                val activePoint = points.getOrNull(selectedIdx)
-                activePoint?.let { pt ->
+                points.getOrNull(selectedIdx)?.let { pt ->
                     val deltaStr = pt.deltaPct?.let { d ->
                         val sign = if (d >= 0) "+" else ""
                         " ($sign${"%.1f".format(d)}%)"
@@ -95,23 +91,22 @@ fun MileageTrendChart(
                     }
                     Surface(
                         color = colors.surfaceElevated,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, colors.border)
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 text = pt.detailText.ifBlank { pt.label },
                                 color = colors.textPrimary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${"%.2f".format(pt.value)} km/L$deltaStr",
-                                style = CockpitMonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ptColor)
+                                style = CockpitMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ptColor)
                             )
                         }
                     }
@@ -120,7 +115,7 @@ fun MileageTrendChart(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(156.dp)
+                        .height(150.dp)
                         .pointerInput(points) {
                             detectTapGestures { offset ->
                                 val padX = 14.dp.toPx()
@@ -141,22 +136,20 @@ fun MileageTrendChart(
                     val w = size.width - padX * 2
                     val h = size.height - padY * 2
 
-                    // Subtle horizontal cockpit gridlines
                     listOf(0.25f, 0.5f, 0.75f).forEach { f ->
                         val gy = padY + h * f
                         drawLine(
-                            color = colors.border.copy(alpha = 0.55f),
+                            color = colors.border.copy(alpha = 0.45f),
                             start = Offset(padX, gy),
                             end = Offset(padX + w, gy),
-                            strokeWidth = 1.dp.toPx()
+                            strokeWidth = 0.8.dp.toPx()
                         )
                     }
 
-                    // Baseline dashed line
                     baselineKmpl?.let { base ->
                         val yBase = padY + h * (1f - ((base - minV) / range).toFloat()).coerceIn(0f, 1f)
                         drawLine(
-                            color = ElectricBlueAccent.copy(alpha = 0.75f),
+                            color = ElectricBlueAccent.copy(alpha = 0.7f),
                             start = Offset(padX, yBase),
                             end = Offset(padX + w, yBase),
                             strokeWidth = 1.5.dp.toPx(),
@@ -170,7 +163,6 @@ fun MileageTrendChart(
                         Offset(x, y)
                     }
 
-                    // Area gradient fill under curve
                     val fillPath = Path().apply {
                         moveTo(coords.first().x, padY + h)
                         coords.forEach { lineTo(it.x, it.y) }
@@ -180,7 +172,7 @@ fun MileageTrendChart(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            colors = listOf(EmeraldAccent.copy(alpha = 0.25f), Color.Transparent),
+                            colors = listOf(EmeraldAccent.copy(alpha = 0.24f), Color.Transparent),
                             startY = padY,
                             endY = padY + h
                         )
@@ -207,17 +199,18 @@ fun MileageTrendChart(
                         if (idx == selectedIdx) {
                             drawCircle(color = dotColor.copy(alpha = 0.28f), radius = 10.dp.toPx(), center = offset)
                         }
-                        drawCircle(color = dotColor, radius = if (idx == selectedIdx) 5.5.dp.toPx() else 4.dp.toPx(), center = offset)
+                        drawCircle(color = dotColor, radius = if (idx == selectedIdx) 5.5.dp.toPx() else 3.8.dp.toPx(), center = offset)
                     }
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(points.first().label, color = colors.textSecondary, fontSize = 10.sp, maxLines = 1)
+                    Text(points.first().label, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
                     Text(
-                        text = "Peak ${"%.1f".format(points.maxOf { it.value })} • Low ${"%.1f".format(points.minOf { it.value })}",
-                        style = CockpitMonoStyle.copy(fontSize = 10.sp, color = colors.textSecondary)
+                        text = "Tap a node to inspect",
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
                     )
-                    Text(points.last().label, color = colors.textSecondary, fontSize = 10.sp, maxLines = 1)
+                    Text(points.last().label, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }
@@ -233,25 +226,22 @@ fun FuelPriceTrendChart(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("FUEL RATE TREND (₹/L)", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Fuel Price Trend", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 if (prices.isNotEmpty()) {
-                    val minP = prices.min()
-                    val maxP = prices.max()
                     Text(
-                        text = "₹${"%.2f".format(minP)} – ₹${"%.2f".format(maxP)}",
-                        style = CockpitMonoStyle.copy(fontSize = 11.sp, color = AmberAccent)
+                        text = "₹${"%.2f".format(prices.min())} – ₹${"%.2f".format(prices.max())}",
+                        style = CockpitMonoStyle.copy(fontSize = 12.sp, color = AmberAccent)
                     )
                 }
             }
             if (prices.size < 2) {
-                Text("Not enough logs yet.", color = colors.textSecondary, fontSize = 12.sp)
+                Text("Not enough fill-ups yet.", color = colors.textSecondary, fontSize = 13.sp)
             } else {
-                Canvas(modifier = Modifier.fillMaxWidth().height(92.dp)) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(86.dp)) {
                     val minV = (prices.minOrNull() ?: 90.0) - 1.5
                     val maxV = (prices.maxOrNull() ?: 110.0) + 1.5
                     val range = (maxV - minV).coerceAtLeast(1.0)
@@ -274,7 +264,7 @@ fun FuelPriceTrendChart(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            colors = listOf(AmberAccent.copy(alpha = 0.22f), Color.Transparent),
+                            colors = listOf(AmberAccent.copy(alpha = 0.2f), Color.Transparent),
                             startY = pad,
                             endY = pad + h
                         )
@@ -304,13 +294,12 @@ fun SpendBreakdownCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.border),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("TCO SPEND BREAKDOWN (FUEL VS MAINTENANCE)", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Total Cost of Ownership", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 
-            Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
                 var startX = 0f
                 slices.filter { it.amount > 0 }.forEach { slice ->
                     val segW = (slice.amount / total).toFloat() * size.width
@@ -318,7 +307,7 @@ fun SpendBreakdownCard(
                         color = slice.color,
                         topLeft = Offset(startX, 0f),
                         size = Size(segW.coerceAtLeast(4f), size.height),
-                        cornerRadius = CornerRadius(4.dp.toPx())
+                        cornerRadius = CornerRadius(6.dp.toPx())
                     )
                     startX += segW
                 }
@@ -326,10 +315,10 @@ fun SpendBreakdownCard(
 
             slices.forEach { slice ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(slice.label, color = slice.color, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(slice.label, color = colors.textSecondary, fontSize = 13.sp)
                     Text(
                         text = "₹${"%.0f".format(slice.amount)} (${"%.0f".format((slice.amount / total) * 100)}%)",
-                        style = CockpitMonoStyle.copy(fontSize = 12.sp, color = colors.textPrimary)
+                        style = CockpitMonoStyle.copy(fontSize = 13.sp, color = colors.textPrimary, fontWeight = FontWeight.Medium)
                     )
                 }
             }

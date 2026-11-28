@@ -2,6 +2,7 @@ package com.truetank.app.ui.community
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.truetank.app.data.local.OnboardingPreferences
 import com.truetank.app.data.remote.SupabaseConfig
 import com.truetank.app.domain.model.StationVerification
 import com.truetank.app.domain.model.UserProfile
@@ -28,7 +29,8 @@ data class CommunityUiState(
 @HiltViewModel
 class CommunityViewModel @Inject constructor(
     private val communityRepository: CommunityRepository,
-    private val refuelRepository: RefuelRepository
+    private val refuelRepository: RefuelRepository,
+    private val onboardingPreferences: OnboardingPreferences
 ) : ViewModel() {
 
     private val isDarkTheme = MutableStateFlow(true)
@@ -64,5 +66,8 @@ class CommunityViewModel @Inject constructor(
             communityRepository.triggerImmediateSync()
         }
     }
-}
 
+    fun replayOnboarding() {
+        onboardingPreferences.resetOnboarding()
+    }
+}

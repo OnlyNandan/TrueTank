@@ -1,9 +1,14 @@
 package com.truetank.app.ui.map
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,29 +26,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,11 +65,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,6 +84,7 @@ import com.truetank.app.domain.model.Station
 import com.truetank.app.ui.components.BrandBadge
 import com.truetank.app.ui.components.CocoBadge
 import com.truetank.app.ui.components.FqiRing
+import com.truetank.app.ui.theme.AmberAccent
 import com.truetank.app.ui.theme.CockpitMonoStyle
 import com.truetank.app.ui.theme.CrimsonAccent
 import com.truetank.app.ui.theme.ElectricBlueAccent
@@ -80,6 +94,9 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -99,6 +116,7 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.SymbolLayer
@@ -115,7 +133,7 @@ private const val LAYER_STATION_HALO = "truetank-station-halo"
 private const val LAYER_STATION_PINS = "truetank-station-pins"
 private const val LAYER_STATION_LABELS = "truetank-station-labels"
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MapScreen(
     onLogRefuelAtStation: (String) -> Unit = {},
@@ -129,7 +147,31 @@ fun MapScreen(
     remember { MapLibre.getInstance(context) }
     val mapView = remember { MapView(context) }
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
+    var hasCenteredOnLiveGps by remember { mutableStateOf(false) }
     var corridorMenuOpen by remember { mutableStateOf(false) }
+    var showAllFiltersSheet by remember { mutableStateOf(false) }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = (results[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
+            (results[Manifest.permission.ACCESS_COARSE_LOCATION] == true)
+        viewModel.onLocationPermissionResult(granted)
+    }
+
+    LaunchedEffect(Unit) {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            locationLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        } else {
+            viewModel.onLocationPermissionResult(true)
+        }
+    }
 
     val styleAsset = if (colors.isDark) "asset://map_style_dark.json" else "asset://map_style_light.json"
 
@@ -145,21 +187,24 @@ fun MapScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
             mapLibreMap = map
+            map.uiSettings.isAttributionEnabled = false
+            map.uiSettings.isLogoEnabled = false
+            map.uiSettings.isCompassEnabled = false
+
             map.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(12.9716, 77.5946))
-                .zoom(10.8)
+                .target(LatLng(state.userCoords.lat, state.userCoords.lng))
+                .zoom(12.2)
                 .build()
 
             map.setStyle(Style.Builder().fromUri(styleAsset)) { style ->
-                installStationLayers(style, state.filteredStations)
+                installStationLayers(style, state.filteredStations, colors.isDark)
+                enableBlueGpsPuck(context, map, style)
             }
 
             map.addOnMapClickListener { point ->
@@ -180,7 +225,27 @@ fun MapScreen(
     LaunchedEffect(styleAsset, mapLibreMap) {
         val map = mapLibreMap ?: return@LaunchedEffect
         map.setStyle(Style.Builder().fromUri(styleAsset)) { style ->
-            installStationLayers(style, state.filteredStations)
+            installStationLayers(style, state.filteredStations, colors.isDark)
+            enableBlueGpsPuck(context, map, style)
+        }
+    }
+
+    LaunchedEffect(state.hasLocationPermission, mapLibreMap) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val style = map.style ?: return@LaunchedEffect
+        if (state.hasLocationPermission) {
+            enableBlueGpsPuck(context, map, style)
+        }
+    }
+
+    // Center camera automatically on user's first live GPS lock
+    LaunchedEffect(state.userCoords, mapLibreMap) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (state.userCoords.isLiveGps && !hasCenteredOnLiveGps) {
+            hasCenteredOnLiveGps = true
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(state.userCoords.lat, state.userCoords.lng), 13.4)
+            )
         }
     }
 
@@ -190,16 +255,25 @@ fun MapScreen(
         if (source != null) {
             source.setGeoJson(buildFeatureCollection(state.filteredStations))
         } else {
-            installStationLayers(style, state.filteredStations)
+            installStationLayers(style, state.filteredStations, colors.isDark)
         }
     }
 
     LaunchedEffect(state.selectedCorridor, mapLibreMap) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val c = state.selectedCorridor
-        val zoom = if (c == HighwayCorridor.ALL) 10.8 else 8.6
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.centerLat, c.centerLng), zoom))
+        if (c != HighwayCorridor.ALL) {
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(c.centerLat, c.centerLng), 8.6))
+        }
     }
+
+    val quickChips = listOf(
+        MapFilterChip.ALL_COCO,
+        MapFilterChip.DIESEL_STATIONS,
+        MapFilterChip.HIGH_OCTANE,
+        MapFilterChip.TOP_QUALITY,
+        MapFilterChip.CHEAPEST_NEARBY
+    )
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         AndroidView(
@@ -207,92 +281,168 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Top Search + Highway Pitstop Selector + Filter Chips
+        // Apple-Maps-style Floating Search Capsule & Clean Filter Row
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .padding(top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
+            Surface(
+                color = colors.surface.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(26.dp),
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 14.dp)
             ) {
-                Surface(
-                    color = colors.surface.copy(alpha = 0.95f),
-                    border = BorderStroke(1.dp, colors.border),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = state.searchQuery,
-                        onValueChange = viewModel::onSearchQueryChanged,
-                        placeholder = { Text("Search COCO, Shell, NH-275...", fontSize = 13.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Box {
-                    Surface(
-                        color = if (state.selectedCorridor != HighwayCorridor.ALL) ElectricBlueAccent else colors.surface.copy(alpha = 0.95f),
-                        border = BorderStroke(1.dp, colors.border),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .height(54.dp)
-                            .clickable { corridorMenuOpen = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.AltRoute,
-                                contentDescription = "Highway Pitstop Mode",
-                                tint = if (state.selectedCorridor != HighwayCorridor.ALL) Color.White else EmeraldAccent
-                            )
-                            Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (state.searchQuery.isEmpty()) {
                             Text(
-                                text = state.selectedCorridor.code ?: "Pitstop",
-                                color = if (state.selectedCorridor != HighwayCorridor.ALL) Color.White else colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp
+                                text = "Search pumps, COCO, highway...",
+                                color = colors.textSecondary,
+                                fontSize = 14.sp
                             )
+                        }
+                        BasicTextField(
+                            value = state.searchQuery,
+                            onValueChange = viewModel::onSearchQueryChanged,
+                            singleLine = true,
+                            textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.sp),
+                            cursorBrush = SolidColor(EmeraldAccent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                         }
                     }
 
-                    DropdownMenu(
-                        expanded = corridorMenuOpen,
-                        onDismissRequest = { corridorMenuOpen = false }
+                    IconButton(
+                        onClick = {
+                            val target = mapLibreMap?.cameraPosition?.target
+                            if (target != null) {
+                                viewModel.discoverAround(target.latitude, target.longitude, force = true)
+                            } else {
+                                viewModel.refreshUserLocationAndPumps(forceDiscovery = true)
+                            }
+                        },
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        HighwayCorridor.entries.forEach { corridor ->
-                            DropdownMenuItem(
-                                text = { Text(corridor.label) },
-                                onClick = {
-                                    viewModel.selectCorridor(corridor)
-                                    corridorMenuOpen = false
-                                }
-                            )
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Scan area for pumps", tint = ElectricBlueAccent, modifier = Modifier.size(19.dp))
+                    }
+
+                    Box {
+                        Surface(
+                            color = if (state.selectedCorridor != HighwayCorridor.ALL) ElectricBlueAccent else colors.surfaceElevated,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.clickable { corridorMenuOpen = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.AltRoute,
+                                    contentDescription = "Highway Pitstops",
+                                    tint = if (state.selectedCorridor != HighwayCorridor.ALL) Color.White else EmeraldAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = state.selectedCorridor.code ?: "Highway",
+                                    color = if (state.selectedCorridor != HighwayCorridor.ALL) Color.White else colors.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = corridorMenuOpen,
+                            onDismissRequest = { corridorMenuOpen = false }
+                        ) {
+                            HighwayCorridor.entries.forEach { corridor ->
+                                DropdownMenuItem(
+                                    text = { Text(corridor.label) },
+                                    onClick = {
+                                        viewModel.selectCorridor(corridor)
+                                        corridorMenuOpen = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
 
+            // Clean Single Filter Strip + More Filters button
             Row(
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                MapFilterChip.entries.forEach { chip ->
+                quickChips.forEach { chip ->
+                    val selected = chip in state.selectedFilters
                     FilterChip(
-                        selected = chip in state.selectedFilters,
+                        selected = selected,
                         onClick = { viewModel.toggleFilter(chip) },
-                        label = { Text(chip.label, fontSize = 11.sp) }
+                        label = { Text(chip.label, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
+                        shape = RoundedCornerShape(20.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = colors.surface.copy(alpha = 0.92f),
+                            selectedContainerColor = EmeraldAccent,
+                            labelColor = colors.textPrimary,
+                            selectedLabelColor = Color(0xFF042F1E)
+                        ),
+                        border = null
+                    )
+                }
+
+                FilterChip(
+                    selected = state.selectedFilters.any { it !in quickChips },
+                    onClick = { showAllFiltersSheet = true },
+                    leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    label = { Text("More", fontSize = 12.sp) },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = colors.surface.copy(alpha = 0.92f),
+                        labelColor = colors.textPrimary
+                    ),
+                    border = null
+                )
+            }
+
+            if (!state.hasLocationPermission) {
+                Surface(
+                    color = AmberAccent.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 14.dp)
+                        .clickable {
+                            locationLauncher.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            )
+                        }
+                ) {
+                    Text(
+                        text = "GPS is off — Tap to enable live location & nearby pumps",
+                        color = Color(0xFF1F1300),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                 }
             }
@@ -300,156 +450,151 @@ fun MapScreen(
             (state.actionMessage ?: state.actionError)?.let { msg ->
                 val isErr = state.actionError != null
                 Surface(
-                    color = (if (isErr) CrimsonAccent else EmeraldAccent).copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    color = (if (isErr) CrimsonAccent else EmeraldAccent).copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(msg, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(msg, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         IconButton(onClick = viewModel::clearBanner, modifier = Modifier.size(20.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.White)
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
         }
 
-        // Bottom Controls + Swipable Nearby Station Peek Carousel
+        // Bottom Controls: Re-center GPS button + Single Calm Nearest Station Card
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = colors.surface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, colors.border),
-                    shape = RoundedCornerShape(20.dp),
+                    color = colors.surface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(18.dp),
+                    shadowElevation = 4.dp,
                     modifier = Modifier.clickable { viewModel.setPitstopSheetVisible(true) }
                 ) {
                     Text(
-                        text = "${state.filteredStations.size} stations • List & Corridor",
+                        text = if (state.isDiscoveringPumps) "Finding nearby pumps..." else "${state.filteredStations.size} stations • All List",
                         color = colors.textPrimary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
 
-                FloatingActionButton(
-                    onClick = {
-                        viewModel.refreshUserLocation()
-                        mapLibreMap?.animateCamera(
-                            CameraUpdateFactory.newLatLngZoom(
-                                LatLng(state.userCoords.lat, state.userCoords.lng),
-                                12.5
-                            )
-                        )
-                    },
-                    containerColor = colors.surface,
-                    contentColor = ElectricBlueAccent,
-                    modifier = Modifier.size(42.dp)
+                Surface(
+                    color = colors.surface.copy(alpha = 0.95f),
+                    shape = CircleShape,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clickable {
+                            if (!state.hasLocationPermission) {
+                                locationLauncher.launch(
+                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                                )
+                            } else {
+                                viewModel.refreshUserLocationAndPumps(forceDiscovery = false)
+                                mapLibreMap?.animateCamera(
+                                    CameraUpdateFactory.newLatLngZoom(
+                                        LatLng(state.userCoords.lat, state.userCoords.lng),
+                                        14.2
+                                    )
+                                )
+                            }
+                        }
                 ) {
-                    Icon(Icons.Default.MyLocation, contentDescription = "Center on me", modifier = Modifier.size(20.dp))
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.MyLocation,
+                            contentDescription = "My GPS Location",
+                            tint = if (state.userCoords.isLiveGps) ElectricBlueAccent else colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
-            if (state.filteredStations.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Single Apple-Maps-style Nearest Station Spotlight Card
+            state.nearestStation?.let { st ->
+                val distKm = LocationService.distanceMeters(
+                    state.userCoords.lat, state.userCoords.lng, st.lat, st.lng
+                ) / 1000.0
+                val showDiesel = MapFilterChip.DIESEL_STATIONS in state.selectedFilters
+                val gradeKey = if (showDiesel) "DIESEL" else "PETROL"
+                val gradePrice = state.latestPrices[st.id]?.firstOrNull { it.fuelGrade == gradeKey }?.pricePerUnit
+
+                Surface(
+                    color = colors.surface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(20.dp),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            mapLibreMap?.animateCamera(
+                                CameraUpdateFactory.newLatLngZoom(LatLng(st.lat, st.lng), 15.0)
+                            )
+                            viewModel.selectStation(st.id)
+                        }
                 ) {
-                    items(state.filteredStations.take(10), key = { it.id }) { st ->
-                        val distKm = LocationService.distanceMeters(
-                            state.userCoords.lat, state.userCoords.lng, st.lat, st.lng
-                        ) / 1000.0
-                        val petrolPrice = state.latestPrices[st.id]
-                            ?.firstOrNull { it.fuelGrade == "PETROL" }
-                            ?.pricePerUnit
-                        val dieselPrice = state.latestPrices[st.id]
-                            ?.firstOrNull { it.fuelGrade == "DIESEL" }
-                            ?.pricePerUnit
-                        val showDiesel = MapFilterChip.DIESEL_STATIONS in state.selectedFilters
-                        val displayPrice = if (showDiesel) dieselPrice?.let { "D ₹${"%.2f".format(it)}" } else petrolPrice?.let { "P ₹${"%.2f".format(it)}" }
-
-                        Surface(
-                            color = colors.surface.copy(alpha = 0.96f),
-                            border = BorderStroke(1.dp, colors.border),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .width(276.dp)
-                                .clickable {
-                                    mapLibreMap?.animateCamera(
-                                        CameraUpdateFactory.newLatLngZoom(LatLng(st.lat, st.lng), 14.2)
-                                    )
-                                    viewModel.selectStation(st.id)
-                                }
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        FqiRing(score = st.fqiScore, size = 48.dp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = st.name,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                maxLines = 1
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                BrandBadge(brand = st.brand)
+                                CocoBadge(status = st.cocoStatus)
+                            }
+                            Text(
+                                text = "${"%.1f".format(distKm)} km${gradePrice?.let { " • ${if (showDiesel) "Diesel" else "Petrol"} ₹${"%.2f".format(it)}" } ?: ""}",
+                                style = CockpitMonoStyle.copy(fontSize = 11.sp, color = colors.textSecondary)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = ElectricBlueAccent.copy(alpha = 0.14f),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clickable { launchStationNavigation(context, st) }
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    FqiRing(score = st.fqiScore, size = 44.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = st.name,
-                                            color = colors.textPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            maxLines = 1
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            BrandBadge(brand = st.brand)
-                                            CocoBadge(status = st.cocoStatus)
-                                        }
-                                    }
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Navigation, contentDescription = "Navigate", tint = ElectricBlueAccent, modifier = Modifier.size(18.dp))
                                 }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${"%.1f".format(distKm)} km${displayPrice?.let { " • $it/L" } ?: ""}",
-                                        style = CockpitMonoStyle.copy(fontSize = 11.sp, color = colors.textSecondary)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = { launchStationNavigation(context, st) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(28.dp)
-                                        ) {
-                                            Icon(Icons.Default.Navigation, contentDescription = null, modifier = Modifier.size(12.dp))
-                                            Spacer(Modifier.width(3.dp))
-                                            Text("Go", fontSize = 10.sp)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { onLogRefuelAtStation(st.id) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(28.dp)
-                                        ) {
-                                            Icon(Icons.Default.LocalGasStation, contentDescription = null, tint = EmeraldAccent, modifier = Modifier.size(12.dp))
-                                            Spacer(Modifier.width(3.dp))
-                                            Text("Log", fontSize = 10.sp, color = EmeraldAccent)
-                                        }
-                                    }
+                            }
+                            Surface(
+                                color = EmeraldAccent.copy(alpha = 0.14f),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clickable { onLogRefuelAtStation(st.id) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.LocalGasStation, contentDescription = "Log Fill", tint = EmeraldAccent, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -459,57 +604,85 @@ fun MapScreen(
         }
     }
 
+    // All Filters Sheet
+    if (showAllFiltersSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAllFiltersSheet = false },
+            containerColor = colors.surface
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Station Filters", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MapFilterChip.entries.forEach { chip ->
+                        FilterChip(
+                            selected = chip in state.selectedFilters,
+                            onClick = { viewModel.toggleFilter(chip) },
+                            label = { Text(chip.label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Station / Highway Pitstop List Sheet
     if (state.showPitstopSheet) {
         ModalBottomSheet(
             onDismissRequest = { viewModel.setPitstopSheetVisible(false) },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surface
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 Text(
                     text = if (state.selectedCorridor != HighwayCorridor.ALL) {
                         "Highway Pitstops • ${state.selectedCorridor.label}"
                     } else {
-                        "Filtered Stations (${state.filteredStations.size})"
+                        "Nearby Stations (${state.filteredStations.size})"
                     },
                     color = colors.textPrimary,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
+                    fontSize = 18.sp
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 LazyColumn(
-                    modifier = Modifier.height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.height(360.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(state.filteredStations, key = { it.id }) { st ->
+                        val distKm = LocationService.distanceMeters(
+                            state.userCoords.lat, state.userCoords.lng, st.lat, st.lng
+                        ) / 1000.0
                         Surface(
                             color = colors.surfaceElevated,
-                            border = BorderStroke(1.dp, colors.border),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
                                     viewModel.setPitstopSheetVisible(false)
                                     viewModel.selectStation(st.id)
                                     mapLibreMap?.animateCamera(
-                                        CameraUpdateFactory.newLatLngZoom(LatLng(st.lat, st.lng), 14.0)
+                                        CameraUpdateFactory.newLatLngZoom(LatLng(st.lat, st.lng), 15.0)
                                     )
                                 }
                         ) {
                             Row(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                FqiRing(score = st.fqiScore, size = 44.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(st.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FqiRing(score = st.fqiScore, size = 46.dp)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(st.name, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         BrandBadge(brand = st.brand)
                                         CocoBadge(status = st.cocoStatus)
                                     }
                                     Text(
-                                        text = "${st.city}${st.highwayCode?.let { " • $it" } ?: ""}${if (st.amenities.cleanWashroom) " • Clean Washroom" else ""}",
+                                        text = "${"%.1f".format(distKm)} km • ${st.city}${st.highwayCode?.let { " • $it" } ?: ""}",
                                         color = colors.textSecondary,
                                         fontSize = 11.sp
                                     )
@@ -518,7 +691,7 @@ fun MapScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
             }
         }
     }
@@ -550,6 +723,24 @@ fun MapScreen(
     }
 }
 
+@SuppressLint("MissingPermission")
+private fun enableBlueGpsPuck(context: Context, map: MapLibreMap, style: Style) {
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) return
+
+    runCatching {
+        val locationComponent = map.locationComponent
+        val options = LocationComponentActivationOptions.builder(context, style).build()
+        locationComponent.activateLocationComponent(options)
+        locationComponent.isLocationComponentEnabled = true
+        locationComponent.cameraMode = CameraMode.NONE
+        locationComponent.renderMode = RenderMode.COMPASS
+    }
+}
+
 private fun launchStationNavigation(context: Context, station: Station) {
     val encodedName = Uri.encode(station.name)
     val geoUri = Uri.parse("geo:${station.lat},${station.lng}?q=${station.lat},${station.lng}($encodedName)")
@@ -557,7 +748,7 @@ private fun launchStationNavigation(context: Context, station: Station) {
     runCatching { context.startActivity(intent) }
 }
 
-private fun installStationLayers(style: Style, stations: List<Station>) {
+private fun installStationLayers(style: Style, stations: List<Station>, isDark: Boolean) {
     val collection = buildFeatureCollection(stations)
     val options = GeoJsonOptions()
         .withCluster(true)
@@ -571,7 +762,7 @@ private fun installStationLayers(style: Style, stations: List<Station>) {
     if (style.getLayer(LAYER_CLUSTERS) == null) {
         style.addLayer(
             CircleLayer(LAYER_CLUSTERS, SOURCE_STATIONS).withProperties(
-                circleColor(AndroidColor.parseColor("#3B82F6")),
+                circleColor(AndroidColor.parseColor("#0A84FF")),
                 circleRadius(18f),
                 circleStrokeColor(AndroidColor.WHITE),
                 circleStrokeWidth(2f)
@@ -583,6 +774,7 @@ private fun installStationLayers(style: Style, stations: List<Station>) {
         style.addLayer(
             SymbolLayer(LAYER_CLUSTER_COUNT, SOURCE_STATIONS).withProperties(
                 textField(exprToString(get("point_count"))),
+                textFont(arrayOf("Noto Sans Regular")),
                 textSize(12f),
                 textColor(AndroidColor.WHITE),
                 textAllowOverlap(true)
@@ -598,13 +790,13 @@ private fun installStationLayers(style: Style, stations: List<Station>) {
                         get("pin_tier"),
                         literal("#10B981"),
                         stop("COCO_VERIFIED", "#10B981"),
-                        stop("COCO_SCRAPED", "#3B82F6"),
+                        stop("COCO_SCRAPED", "#0A84FF"),
                         stop("HIGH_FQI", "#10B981"),
-                        stop("AVG_FQI", "#F59E0B"),
-                        stop("LOW_FQI", "#EF4444")
+                        stop("AVG_FQI", "#FF9F0A"),
+                        stop("LOW_FQI", "#FF453A")
                     )
                 ),
-                circleOpacity(0.24f),
+                circleOpacity(0.22f),
                 circleRadius(18f)
             ).withFilter(not(has("point_count")))
         )
@@ -618,26 +810,28 @@ private fun installStationLayers(style: Style, stations: List<Station>) {
                         get("pin_tier"),
                         literal("#10B981"),
                         stop("COCO_VERIFIED", "#10B981"),
-                        stop("COCO_SCRAPED", "#3B82F6"),
+                        stop("COCO_SCRAPED", "#0A84FF"),
                         stop("HIGH_FQI", "#10B981"),
-                        stop("AVG_FQI", "#F59E0B"),
-                        stop("LOW_FQI", "#EF4444")
+                        stop("AVG_FQI", "#FF9F0A"),
+                        stop("LOW_FQI", "#FF453A")
                     )
                 ),
-                circleRadius(10.5f),
+                circleRadius(10f),
                 circleStrokeColor(AndroidColor.WHITE),
-                circleStrokeWidth(2.2f)
+                circleStrokeWidth(2f)
             ).withFilter(not(has("point_count")))
         )
     }
 
     if (style.getLayer(LAYER_STATION_LABELS) == null) {
+        val labelColor = if (isDark) "#F5F7FA" else "#111827"
         style.addLayer(
             SymbolLayer(LAYER_STATION_LABELS, SOURCE_STATIONS).withProperties(
                 textField(get("label")),
+                textFont(arrayOf("Noto Sans Regular")),
                 textSize(10.5f),
-                textColor(AndroidColor.parseColor("#F1F5F9")),
-                textOffset(arrayOf(0f, 1.7f))
+                textColor(AndroidColor.parseColor(labelColor)),
+                textOffset(arrayOf(0f, 1.75f))
             ).withFilter(not(has("point_count")))
         )
     }

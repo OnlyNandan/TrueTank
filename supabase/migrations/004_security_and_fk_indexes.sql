@@ -14,3 +14,4 @@ CREATE INDEX IF NOT EXISTS idx_refuel_logs_station_id ON public.refuel_logs(stat
 CREATE INDEX IF NOT EXISTS idx_refuel_logs_vehicle_id ON public.refuel_logs(vehicle_id);
 CREATE INDEX IF NOT EXISTS idx_station_prices_reported_by ON public.station_prices(reported_by);
 CREATE INDEX IF NOT EXISTS idx_station_verifications_user_id ON public.station_verifications(user_id);
+

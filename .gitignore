@@ -25,3 +25,4 @@ __pycache__/
 # Supabase local temp
 supabase/.branches
 supabase/.temp
+
