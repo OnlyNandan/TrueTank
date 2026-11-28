@@ -673,3 +673,4 @@ fun VehicleStylePresetStrip(
         }
     }
 }
+

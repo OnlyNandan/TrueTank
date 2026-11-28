@@ -155,11 +155,96 @@ class DatabaseSeeder @Inject constructor(
             withContext(Dispatchers.IO) {
                 val existingStations = database.stationDao().count()
                 if (existingStations > 0) {
+                    if (existingStations < 200) {
+                        mergeMissingSeedStationsFromAssets()
+                    }
                     _isSeeded.value = true
                     return@withContext
                 }
                 seedFromAssets()
                 _isSeeded.value = true
+            }
+        }
+    }
+
+    private suspend fun mergeMissingSeedStationsFromAssets() {
+        val now = System.currentTimeMillis()
+        val dayMillis = 86_400_000L
+        val existing = database.stationDao().getAll()
+        val existingIds = existing.map { it.id }.toSet()
+        val stationsJson = context.assets.open("coco_stations_seed.json").bufferedReader().use { it.readText() }
+        val stationRoot = gson.fromJson(stationsJson, SeedStationsRoot::class.java)
+        val primaryUserId = database.userDao().getPrimaryUser()?.id ?: ""
+
+        val newStations = mutableListOf<StationEntity>()
+        val newPrices = mutableListOf<StationPriceEntity>()
+
+        for (dto in stationRoot.stations) {
+            if (dto.id in existingIds) continue
+            val scrapedMillis = dto.cocoScrapedAt?.let {
+                runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
+            }
+            newStations += StationEntity(
+                id = dto.id,
+                name = dto.name,
+                brand = runCatching { FuelBrand.valueOf(dto.brand) }.getOrDefault(FuelBrand.OTHER),
+                cocoStatus = runCatching { CocoStatus.valueOf(dto.cocoStatus) }.getOrDefault(CocoStatus.DEALER),
+                cocoCategory = runCatching { CocoCategory.valueOf(dto.cocoCategory) }.getOrDefault(CocoCategory.NONE),
+                cocoSourceUrl = dto.cocoSourceUrl,
+                cocoScrapedAt = scrapedMillis,
+                cocoConfirmations = dto.cocoConfirmations,
+                cocoDisputes = dto.cocoDisputes,
+                address = dto.address,
+                city = dto.city,
+                highwayCode = dto.highwayCode,
+                lat = dto.lat,
+                lng = dto.lng,
+                fuelGradesCsv = dto.fuelGradesCsv,
+                amenitiesJson = gson.toJson(dto.amenitiesJson),
+                fqiScore = dto.fqiScore,
+                fqiDeltaPct = dto.fqiDeltaPct,
+                fqiSampleCount = dto.fqiSampleCount,
+                fqiConfidence = runCatching { FqiConfidence.valueOf(dto.fqiConfidence) }.getOrDefault(FqiConfidence.LOW),
+                scamAlertCount = dto.scamAlertCount,
+                lastVerifiedAt = if (dto.cocoStatus == "COCO_VERIFIED") now - 3L * dayMillis else scrapedMillis,
+                updatedAt = now,
+                syncStatus = SyncStatus.SYNCED
+            )
+            dto.petrolPrice?.let { price ->
+                newPrices += StationPriceEntity(
+                    id = UUID.nameUUIDFromBytes("${dto.id}-PETROL".toByteArray()).toString(),
+                    stationId = dto.id,
+                    fuelGrade = "PETROL",
+                    pricePerUnit = price,
+                    reportedBy = primaryUserId,
+                    upvotes = 2,
+                    downvotes = 0,
+                    reportedAt = now - 2L * dayMillis,
+                    updatedAt = now,
+                    syncStatus = SyncStatus.SYNCED
+                )
+            }
+            dto.dieselPrice?.let { price ->
+                newPrices += StationPriceEntity(
+                    id = UUID.nameUUIDFromBytes("${dto.id}-DIESEL".toByteArray()).toString(),
+                    stationId = dto.id,
+                    fuelGrade = "DIESEL",
+                    pricePerUnit = price,
+                    reportedBy = primaryUserId,
+                    upvotes = 2,
+                    downvotes = 0,
+                    reportedAt = now - 2L * dayMillis,
+                    updatedAt = now,
+                    syncStatus = SyncStatus.SYNCED
+                )
+            }
+        }
+        if (newStations.isNotEmpty()) {
+            database.withTransaction {
+                database.stationDao().upsertAll(newStations)
+                if (newPrices.isNotEmpty()) {
+                    database.stationPriceDao().upsertAll(newPrices)
+                }
             }
         }
     }

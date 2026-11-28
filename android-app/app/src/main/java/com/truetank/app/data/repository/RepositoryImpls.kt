@@ -283,9 +283,9 @@ class StationRepositoryImpl @Inject constructor(
     override suspend fun discoverNearbyStations(lat: Double, lng: Double, force: Boolean): Int {
         val existing = db.stationDao().getAll()
         val nearbyCount = existing.count {
-            LocationService.distanceMeters(lat, lng, it.lat, it.lng) <= 12_000.0
+            LocationService.distanceMeters(lat, lng, it.lat, it.lng) <= 5_000.0
         }
-        if (!force && nearbyCount >= 3) return 0
+        if (!force && nearbyCount >= 30) return 0
 
         val fetched = overpassFetcher.fetchNearbyStations(lat, lng)
         if (fetched.isEmpty()) return 0
@@ -293,7 +293,7 @@ class StationRepositoryImpl @Inject constructor(
         val existingIds = existing.map { it.id }.toSet()
         val newStations = fetched.filter { candidate ->
             candidate.id !in existingIds &&
-                existing.none { ex -> LocationService.distanceMeters(candidate.lat, candidate.lng, ex.lat, ex.lng) < 80.0 }
+                existing.none { ex -> LocationService.distanceMeters(candidate.lat, candidate.lng, ex.lat, ex.lng) < 50.0 }
         }
         if (newStations.isNotEmpty()) {
             db.stationDao().upsertAll(newStations.map { it.toEntity() })

@@ -184,8 +184,8 @@ class MapViewModel @Inject constructor(
             isDiscovering.value = true
             val added = stationRepository.discoverNearbyStations(lat, lng, force = force)
             isDiscovering.value = false
-            if (force && added > 0) {
-                bannerState.value = "Discovered $added fuel pump(s) near you" to null
+            if (force) {
+                bannerState.value = (if (added > 0) "Added $added fuel pump(s) in this area" else "All mapped pumps in this area are loaded") to null
             }
         }
     }

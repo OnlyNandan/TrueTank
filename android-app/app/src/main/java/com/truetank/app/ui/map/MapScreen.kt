@@ -483,19 +483,45 @@ fun MapScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                Surface(
-                    color = colors.surface.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(22.dp),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.clickable { viewModel.setPitstopSheetVisible(true) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (state.isDiscoveringPumps) "Scanning nearby..." else "${state.filteredStations.size} stations",
-                        color = colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                    Surface(
+                        color = colors.surface.copy(alpha = 0.94f),
+                        shape = RoundedCornerShape(22.dp),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.clickable { viewModel.setPitstopSheetVisible(true) }
+                    ) {
+                        Text(
+                            text = if (state.isDiscoveringPumps) "Scanning..." else "${state.filteredStations.size} bunks",
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
+                    Surface(
+                        color = ElectricBlueAccent.copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(22.dp),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.clickable {
+                            val target = mapLibreMap?.cameraPosition?.target
+                            if (target != null) {
+                                viewModel.discoverAround(target.latitude, target.longitude, force = true)
+                            } else {
+                                viewModel.refreshUserLocationAndPumps(forceDiscovery = true)
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = "Scan Area",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
                 }
 
                 // Glove-friendly stacked Zoom + / - and Re-center GPS controls (50dp targets)
@@ -807,8 +833,8 @@ private fun installStationLayers(style: Style, stations: List<Station>, isDark: 
     val collection = buildFeatureCollection(stations)
     val options = GeoJsonOptions()
         .withCluster(true)
-        .withClusterMaxZoom(11)
-        .withClusterRadius(42)
+        .withClusterMaxZoom(12)
+        .withClusterRadius(38)
 
     if (style.getSource(SOURCE_STATIONS) == null) {
         style.addSource(GeoJsonSource(SOURCE_STATIONS, collection, options))
